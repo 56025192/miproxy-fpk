@@ -1,0 +1,1 @@
+import{Ln as e,Ut as t,ir as n}from"./nGGL9aIA.js";import{t as r}from"./T2P409Rq.js";var i=e({setup(){if(r){let e=n({link:[]});t(e);let{webManifest:i}=r;if(i){let{href:t,useCredentials:n}=i;n?e.value.link.push({rel:`manifest`,href:t,crossorigin:`use-credentials`}):e.value.link.push({rel:`manifest`,href:t})}}return()=>null}});export{i as default};

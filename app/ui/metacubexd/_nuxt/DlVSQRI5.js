@@ -1,0 +1,2 @@
+//# allFunctionsCalledOnLoad
+import{er as e,nr as t}from"./nGGL9aIA.js";function n(n){let r=typeof window<`u`?window.metacubexd:void 0,i=r?.isDesktop?r.onBackendInvalidate?.(()=>n()):void 0;return i?(e()&&t(i),i):()=>{}}export{n as t};

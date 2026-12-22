@@ -14,8 +14,13 @@ import (
 	"time"
 )
 
-func (a app) pid() string     { return a.data + "/run/manager.pid" }
-func (a app) manager() string { return a.dest + "/server/manager" }
+func (a app) pid() string { return a.data + "/run/manager.pid" }
+func (a app) manager() string {
+	if filepath.Base(os.Args[0]) == "manager-bin" {
+		return a.dest + "/server/manager-bin"
+	}
+	return a.dest + "/server/manager"
+}
 
 // Linux stat field 22 stays fixed throughout a process lifetime. The name in
 // parentheses can contain spaces, so count from the final closing parenthesis.
@@ -33,7 +38,13 @@ func startTicks(pid int) string {
 
 // Never signal a recycled PID or another application's mihomo instance.
 func (a app) process() *os.Process {
-	b, err := os.ReadFile(a.pid())
+	return ownedProcess(a.pid(), a.manager(), "serve", a.data)
+}
+func (a app) coreProcess() *os.Process {
+	return ownedProcess(a.runFile("core.pid"), a.binary(), "-d", a.data, "-f", a.config())
+}
+func ownedProcess(file string, expected ...string) *os.Process {
+	b, err := os.ReadFile(file)
 	if err != nil {
 		return nil
 	}
@@ -48,7 +59,7 @@ func (a app) process() *os.Process {
 	}
 	base := fmt.Sprintf("/proc/%d/", pid)
 	args, _ := os.ReadFile(base + "cmdline")
-	if ticks != startTicks(pid) || !bytes.Equal(args, []byte(a.manager()+"\x00serve\x00"+a.data+"\x00")) {
+	if ticks != startTicks(pid) || !bytes.Equal(args, []byte(strings.Join(expected, "\x00")+"\x00")) {
 		proc.Release()
 		return nil
 	}
@@ -66,7 +77,7 @@ func (a app) running() bool {
 func (a app) stop() error {
 	p := a.process()
 	if p == nil {
-		return nil
+		return a.stopOrphan()
 	}
 	defer p.Release()
 	if err := p.Signal(syscall.SIGTERM); err != nil && !errors.Is(err, os.ErrProcessDone) {
@@ -74,7 +85,7 @@ func (a app) stop() error {
 	}
 	for range 150 {
 		if !a.running() {
-			return nil
+			return a.stopOrphan()
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -141,8 +152,10 @@ func (a app) schedule() {
 		})
 		if err != nil {
 			log.Println("订阅刷新失败", err)
+			a.event("warn", "订阅", "自动刷新失败，请检查订阅和网络")
 		} else {
 			log.Println("订阅刷新完成")
+			a.event("info", "订阅", "自动刷新完成")
 		}
 		next = time.Now().Add(time.Duration(s.Hours) * time.Hour)
 	}
@@ -154,7 +167,17 @@ func (a app) run(action string) error {
 			return errors.New("缺少有效的飞牛应用路径")
 		}
 	}
+	if os.Geteuid() == 0 && action != "stop" && action != "status" {
+		return errors.New("管理程序拒绝以 root 运行，请检查应用权限与包用户设置")
+	}
 	if action == "serve" {
+		status, err := os.ReadFile("/proc/self/status")
+		if err != nil {
+			return errors.New("无法校验管理服务权限")
+		}
+		if uid, admin := effectiveIdentity(string(status)); uid <= 0 || admin {
+			return errors.New("拒绝使用特权身份启动管理服务")
+		}
 		return a.serve()
 	}
 	if action == "status" {
@@ -164,6 +187,9 @@ func (a app) run(action string) error {
 		return nil
 	}
 	if err := a.prepare(); err != nil {
+		if errors.Is(err, os.ErrPermission) {
+			return errors.New("应用用户无法访问旧版数据。请先备份，使用本地迁移版移交权限，或在全新环境安装标准版")
+		}
 		return err
 	}
 	return a.lock(func() error {

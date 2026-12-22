@@ -2,11 +2,27 @@
   {
     "stepTitle": "更新 MiProxy",
     "items": [
-      {"type":"tips","helpText":"升级会短暂停止代理并备份原设置。新版使用飞牛管理员桌面上的 MiProxy 入口，旧 9090 面板端口会关闭。"},
-      {"type":"radio","field":"wizard_after_upgrade","label":"更新完成后","initValue":"start","defaultValue":"start","options":[
-        {"value":"start","label":"启动管理页和代理（推荐）"},
-        {"value":"stop","label":"暂不主动启动，稍后从应用中心打开"}
-      ]}
+      {
+        "type": "tips",
+        "helpText": "标准版不申请网络管理权限。升级前请备份配置并停止旧版。2.x 的 root 数据建议使用本地 TUN 版迁移，普通包用户可能没有旧文件的读写权限。"
+      },
+      {
+        "type": "radio",
+        "field": "wizard_after_upgrade",
+        "label": "更新完成后",
+        "initValue": "start",
+        "defaultValue": "start",
+        "options": [
+          {
+            "value": "start",
+            "label": "启动管理页和代理（推荐）"
+          },
+          {
+            "value": "stop",
+            "label": "暂不主动启动，稍后从应用中心打开"
+          }
+        ]
+      }
     ]
   }
 ]

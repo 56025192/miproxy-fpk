@@ -33,8 +33,10 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VERSION=${GITHUB_REF_NAME#v}; fi
           echo "value=${VERSION:-$(awk '$1=="version"{print $3}' manifest)}" >> "$GITHUB_OUTPUT"
       - run: |
-          go vet ./manager
-          go test ./manager
+          go vet ./...
+          go test ./...
+          tests/local-entry.sh
+          node --check app/ui/console.js
           python3 tests/lifecycle.py
   build:
     needs: test

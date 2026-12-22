@@ -1,21 +1,50 @@
-# MiProxy
-
 <div align="center">
-
-![Logo](https://img.shields.io/badge/MiProxy-mihomo-blue?style=for-the-badge)
-[![GitHub Release](https://img.shields.io/github/v/release/56025192/miproxy-fpk?style=for-the-badge)](https://github.com/56025192/miproxy-fpk/releases)
-[![Download](https://img.shields.io/github/downloads/56025192/miproxy-fpk/total?style=for-the-badge)](https://github.com/56025192/miproxy-fpk/releases)
-[![License](https://img.shields.io/github/license/56025192/miproxy-fpk?style=for-the-badge)](LICENSE)
-
-**飞牛 NAS 上的 mihomo 代理管理应用**
-
+  <img src="ICON_256.PNG" width="88" alt="MiProxy">
+  <h1>MiProxy 3.0.0</h1>
+  飞牛 fnOS 上的 mihomo 管理应用
 </div>
 
-## v2.9.0 本地测试版
+## 先选版本
 
-通过[飞牛统一网关](https://developer.fnnas.com/docs/core-concepts/gateway-registration/)登录。使用飞牛管理员账号，从桌面打开 MiProxy，或在飞牛访问地址后加上 `/app/miproxy/`。系统需支持 `gatewayPrefix` 和 `gatewaySocket`，最低可用 fnOS 版本尚待真机确认。
+两个版本共用应用 ID，任选其一。使用飞牛管理员账号从桌面打开 MiProxy，也可以在飞牛访问地址后加上 `/app/miproxy/`。系统需要支持[飞牛统一网关](https://developer.fnnas.com/docs/core-concepts/gateway-registration/)，最低可用版本尚待真机确认。
 
-**从 2.7.0 或 2.8.0 升级**前，请先备份 `/var/apps/miproxy/etc` 和 `/var/apps/miproxy/var` 指向的实际数据。在局域网内使用应用中心的手动安装功能选择新版 FPK，按更新向导操作。无需先卸载。单独替换可执行文件会跳过迁移。旧的 9090 管理端口和面板密钥已停用，依赖该端口的客户端需要调整。
+| 安装包 | 适用场景 | 权限 |
+| --- | --- | --- |
+| `standard` 标准版 | 新装普通 HTTP / SOCKS5 代理、准备送审 | `run-as=package`，不含提权助手，不主动给内核授予网络权限。通常无法开启 TUN |
+| `tun` 本地测试版 | 需要 TUN，或需要从使用 root 的 2.x 版迁移 | 生命周期脚本声明 root，安装和升级时准备文件和权限。管理服务和 mihomo 都以普通包用户运行，仅 mihomo 尝试获得 `CAP_NET_ADMIN` |
+
+飞牛[官方 FAQ](https://developer.fnnas.com/docs/faq/)规定，声明 `run-as=root` 或长期以 root 运行 Web 服务、后台监听进程的应用不能上架。[应用权限](https://developer.fnnas.com/docs/core-concepts/privilege/)目前公开了包用户和附加组配置，未给出向单一进程授予 `CAP_NET_ADMIN` 的上架接口。加入设备组不能替代网络管理能力。**本地 TUN 版不符合上架要求**。标准版解决了这项 root 限制，仍需按[正式上架流程](https://developer.fnnas.com/docs/quick-started/publish-application/)完成签名、真机验证和审核。[未签名 FPK](https://developer.fnnas.com/docs/quick-started/app-signing/)仅供本地调试。
+
+## 从 2.7、2.8 或 2.9 升级
+
+1. 在局域网内操作，确保可以通过其他方式恢复 NAS 访问。建议先关闭旧版 TUN，在应用中心停止 MiProxy，备份 `/var/apps/miproxy/etc` 和 `/var/apps/miproxy/var` 指向的实际数据。备份含有凭据，请妥善保管。
+2. 对原来使用 root 的安装，优先选择与 NAS 架构相同的 **本地 TUN 版**，在应用中心手动安装 FPK，按向导更新。无需先卸载。直接替换二进制会跳过配置迁移与权限准备。标准版没有权限接管旧版 root 私有文件，若 fnOS 未自动移交属主，可能无法升级。不要把目录改为所有人可写。
+3. 用管理员账号打开 MiProxy，核对代理端口、认证、订阅节点。旧版 9090 管理端口和面板密钥已停用。使用 NAS 文件订阅的用户请单独检查包用户的读取权限，必要时改用网页上传。
+4. 在「诊断与日志」查看 TUN 状态。请确认网络能正常使用后再开启。若旧设置启用了 TUN，升级时会尝试沿用。
+
+## 怎样判断 TUN 生效
+
+「概览」和「设置」共用一个 TUN 开关。操作会立即应用，开启前需要确认。开关表示保存的意图，诊断页同时检查实际内核和系统网卡。
+
+| 看到的状态 | 如何判断 |
+| --- | --- |
+| 暂不可用 | 检查 mihomo 网络管理权限和 `/dev/net/tun` 设备。缺权限时普通代理仍能工作 |
+| 未开启 | 内核没有启用 TUN，权限就绪也不会自动接管 |
+| 尚未确认或状态未知 | 内核或网卡状态不一致，或暂时无法读取控制接口。查看 TUN 和内核日志 |
+| 已开启 | mihomo 报告已启用指定的 TUN 设备，且系统中的 `miproxy` TUN 接口处于 UP 状态 |
+| 已开启 · 有流量 | 虚拟网卡已记录字节。用 NAS 本机发起新请求，观察收发计数是否增加，在「连接」核对实际使用的线路 |
+
+网卡有流量不代表所有请求都经过代理节点，规则仍可选择 DIRECT。其他设备使用 NAS 作为网关还需要相应的网络设置。TUN 会改变路由和 DNS，避免在只有远程连接的情况下切换。
+
+「诊断与日志」支持按 TUN、内核、服务、订阅、设置或异常筛选，导出当前筛选结果。保留最近 150 条事件，记录网卡状态变化、首次检测到流量、权限不足、启用失败和回退等信息。仅显示应用生成的事件摘要，不把原始连接日志、订阅 URL 和账号密码写入该列表。日志时间按浏览器时区显示。
+
+## 权限边界
+
+- 管理进程启动时检查实际 UID 和有效的网络管理能力。拒绝以 root 或持有 `CAP_NET_ADMIN` 的身份提供管理服务。TUN 检查读取实际 mihomo 子进程的有效能力、内核配置和网卡状态。
+- 本地版依赖 fnOS 提供独立的 `miproxy` 用户、组及 UID/GID，使用 `setpriv` 降权。安装和更新时校验打包内核的 SHA-256，把受保护的内核副本设为 root 所有、包组可执行，再尝试用 `setcap` 添加 `cap_net_admin=ep`。不授予 `CAP_NET_RAW` 或 `CAP_NET_BIND_SERVICE`。未能授权、挂载禁止文件能力或系统缺少驱动时，TUN 可能不可用。不能安全降权时拒绝启动。
+- 文件能力授权给可执行文件，关闭 TUN 后该能力仍在。网络管理权限可影响整台 NAS 的路由和防火墙，权限范围超出创建网卡本身。管理服务与内核共用包用户，管理服务可以通过受控接口配置内核。请只使用可信订阅。若完全不需要网络管理能力，优先使用标准版。
+- 启用时会验证内核和网卡，失败会尝试回滚。启动时若无法恢复 TUN，程序会尝试关闭 TUN、保存普通代理配置并记录原因。排除问题后需手动重新开启。
+- 如果旧版使用 53 等特权端口提供外部 DNS，请检查日志，根据系统的非特权端口范围改用 1053 等高端口，或在「设置 → 高级 DNS 设置」中留空。内部 DNS 与对外监听是独立的。
 
 ## 使用
 
@@ -23,22 +52,12 @@
 2. 启动后，在「订阅」添加可信的 HTTPS 地址或上传 Clash YAML。支持包含 `proxies` 或 `proxy-providers` 的单份 YAML，最大 16 MiB。上传的文件保存为快照。需要持续读取 NAS 上的文件时，使用应用中心的配置向导填写绝对路径。
 3. 在「代理节点」选择线路，在「概览」切换规则、全局或直连模式。无订阅时提供 DIRECT 和 REJECT。可在「连接」搜索活动连接。远程订阅可立即刷新或每 1、6、12、24 小时自动刷新。
 4. 将客户端的 HTTP 或 SOCKS5 代理指向 NAS 的混合端口，默认 7890。在「设置」可更改端口、认证、TUN 和 DNS 监听。留空密码和用户名可保持现有认证，清除认证需要明确确认。
-5. Zashboard 与 MetaCubeXD 保留在「概览」的高级面板区。内核 API 和 WebSocket 共用 `/app/miproxy/api/`。网络配置由 MiProxy 统一管理，高级面板支持切换模式和节点，不能直接修改 TUN、监听端口或认证。
-
-## TUN 权限与安全
-
-这个分支保留 `config/privilege` 中的 `run-as=root`，管理服务和 mihomo 都继承运行身份。即使 TUN 关闭，进程也可能以 root 运行，漏洞会影响整台 NAS。仅在可信环境使用本地测试包，限制代理端口访问范围，只导入可信订阅。
-
-飞牛[官方 FAQ](https://developer.fnnas.com/docs/faq/)明确规定，声明 `run-as=root` 或 Web 服务、后台监听进程长期以 root 运行的应用不能上架。[应用权限说明](https://developer.fnnas.com/docs/core-concepts/privilege/)保留了特权准备任务的 Root 模式，建议长期服务降权。[未签名包](https://developer.fnnas.com/docs/quick-started/app-signing/)仅供本地调试。具体系统能否授予权限需在本机确认。
-
-- 在局域网内打开「设置」，检查是否具备 `CAP_NET_ADMIN` 和可读写的 `/dev/net/tun`。权限或设备不足时开关会提示原因。
-- 确保有其他方式访问 NAS，再启用并保存。TUN 会改变本机路由和 DNS。看到「虚拟网卡已启用」表示系统已出现在线的 `miproxy` TUN 接口。还需从 NAS 发起连接并查看连接记录，以确认流量按预期分流。其他设备需另行配置网关和转发。
-- 在线启用失败会尝试回滚。如果启动时 TUN 无法使用，程序会尝试关闭 TUN 并保存普通代理配置，首页会显示原因。正常后需手动重新开启。
+5. Zashboard 与 MetaCubeXD 保留在侧边栏和「设置」的高级面板区。内核 API 和 WebSocket 共用 `/app/miproxy/api/`。网络配置由 MiProxy 统一管理，高级面板支持切换模式和节点，不能直接修改 TUN、监听端口或认证。
 
 ## 安装、升级与卸载
 
 - 首次安装复制离线 GEO 数据并使用 `mihomo -t` 校验配置。管理服务和内核分别报告状态。飞牛显示运行中代表管理服务已启动，代理状态以管理页为准。
-- 升级时检查旧进程身份，在 `var/before-2.9/` 中保留首次升级前的配置、设置和订阅缓存。兼容 2.7 的 `settings.conf` 和 2.8 的 `settings.json`。默认升级后启动，可在向导中选择暂不主动启动。
+- 升级时检查旧进程身份，在 `var/before-2.9/` 中保留首次升级前的配置、设置和订阅缓存。兼容 2.7 的 `settings.conf` 和 2.8、2.9 的 `settings.json`。默认升级后启动，可在向导中选择暂不主动启动。
 - 优先使用缓存。缓存损坏时尝试重新获取或从上次配置恢复。旧设置不可读且无法安全迁移时，只启动管理页。在「设置」确认新认证后可恢复直连，再导入订阅。请保留升级前的独立备份。
 - 配置更新先校验，随后逐个原子替换文件，热重载失败时尝试恢复原文件和内核配置。断电时多个文件之间无法保证同时提交。订阅不能覆盖管理接口、额外监听器、认证、DNS 监听端口或 TUN。
 - 卸载默认保留数据，重装优先使用保留的设置。选择删除时会清理托管的设置、备份、订阅缓存、内核缓存、GEO 文件和日志，保留外部订阅源和未知文件。应用包由 fnOS 清理。
@@ -53,34 +72,38 @@
 | `var/config.yaml` | 内核运行配置 |
 | `var/proxy_providers/subscription.yaml` | 上次成功应用的订阅 |
 | `*.bak` | 对应文件最近一次替换前的内容，旧版设置另存为 `settings.conf.bak` |
+| `var/run/events.json` | 管理页的事件摘要 |
 | `var/manager.log`、`var/info.log` | 管理服务和内核日志 |
 | `target/app.sock` | 飞牛网关入口，仅允许受信任本地进程连接 |
 | `var/run/core.sock` | 内核私有控制接口，父目录权限 0700 |
 
-如果遇到 403，请检查飞牛管理员身份和反向代理是否保留原始 Host。如果遇到 502，请确认服务状态及网关进程对 `target/app.sock` 的访问权限。套接字默认权限 0660，root 运行时优先使用 www-data 组。不要将套接字改成全员可写，网关转发的身份头需要可信来源。端口冲突时，在管理页更换混合端口，或释放原端口后点击「重试启动」。
+如果遇到 403，请检查飞牛管理员身份和反向代理是否保留原始 Host。如果遇到 502，请确认服务状态及网关进程对 `target/app.sock` 的访问权限。套接字默认为 0600，若系统存在 www-data 用户会尝试通过 setfacl 单独为该用户授权。具体网关身份及权限需在 fnOS 真机验证。不要将套接字改成全员可写，网关转发的身份头需要可信来源。端口冲突时，在管理页更换混合端口，或释放原端口后点击「重试启动」。
 
 ## 开发和测试
 
 管理程序为静态 Go 可执行文件，运行时无需另装 Go 或 Python。构建使用 Linux、Go 1.25+ 和 [fnpack 1.3.4](https://developer.fnnas.com/docs/cli/fnpack/)。集成测试额外需要 Python 3、空闲的 7890 端口及对应架构的 Linux 环境。
 
 ```bash
-go vet ./manager
-go test ./manager
+go vet ./...
+go test ./...
+tests/local-entry.sh
 python3 tests/lifecycle.py
 scripts/build.sh x86_64
 scripts/build.sh arm64
-tests/package.sh dist/*2.9.0*.fpk
+EDITION=tun scripts/build.sh x86_64
+EDITION=tun scripts/build.sh arm64
+tests/package.sh dist/*3.0.0*.fpk
 ```
 
 必须使用构建脚本准备架构对应的内核和管理程序。输出在 `dist/`。提供 `FNPACK_KEY` 和 `FNPACK_CERT` 的绝对路径可使用开发者证书签名，缺省生成未签名本地调试包。GitHub Actions 在 PR 和构建时运行测试，标签或手动选择才会创建草稿发布。
 
-在隔离的 x86_64 Linux 测试机上，可用 Python 3.12+、旧版安装脚本所需的 PyYAML 和可信的历史 FPK 测试覆盖升级。测试会实际运行旧包并短暂监听 7890、9090 和 20597，最后一个 2.8.0 参数可选。
+在隔离的 x86_64 Linux 测试机上，可用 Python 3.12+、旧版安装脚本所需的 PyYAML 和可信的历史 FPK 测试覆盖升级。测试会实际运行旧包并短暂监听 7890、9090 和 20597，2.8.0 和 2.9.0 两个参数可按顺序追加。
 
 ```bash
-python3 tests/upgrade.py dist/miproxy-2.9.0-x86_64.fpk /path/to/2.7.0.fpk /path/to/2.8.0.fpk
+python3 tests/upgrade.py dist/miproxy-3.0.0-tun-x86_64.fpk /path/to/2.7.0.fpk /path/to/2.8.0.fpk /path/to/2.9.0.fpk
 ```
 
-真机验收应覆盖管理员和普通用户访问、HTTPS 和 WebSocket、重启自动恢复、v2.7 升级、保留数据重装、删除数据卸载、TUN 开关及两种 CPU 架构。自动化测试使用临时目录、真实 mihomo 和模拟飞牛环境，未改变主机 TUN 或路由。
+真机验收应覆盖管理员和普通用户访问、HTTPS 和 WebSocket、重启自动恢复、v2.7 升级、保留数据重装、删除数据卸载、TUN 开关及两种 CPU 架构。自动化测试使用临时目录、真实 mihomo 和模拟飞牛环境，在普通用户身份下运行，不执行系统提权、不改变主机路由。需在真机确认 root 文件移交、降权、授权和实际接管流量。
 
 ## 更新日志
 

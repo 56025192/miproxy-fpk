@@ -86,10 +86,16 @@ def run(stage):
         cmd("main", "start")
         cmd("main", "status")
         request("", "false", 403)
+        request("events", "false", 403)
+        request("events", code=403, **{"Sec-Fetch-Site": "cross-site"})
         request("api/version", code=403, Origin="https://other.invalid")
         assert b"MiProxy" in request("") and b"api/proxies" in request("console.js")
         health = json.loads(request("manage"))
         assert health["online"] and "Password" not in health
+        diag = health["tunStatus"]
+        assert diag["managerUID"] == os.geteuid() != 0
+        assert diag["coreUID"] == os.geteuid()
+        assert not diag["admin"] and diag["configKnown"] and not diag["enabled"]
         csrf = {"X-MiProxy": health["token"]}
         request("manage", payload={"action":"mode","mode":"global"}, code=403)
         request("manage", payload={"action": "mode", "mode": "global"},
@@ -103,7 +109,10 @@ def run(stage):
         assert json.loads(request("manage"))["mode"] == "rule"
         if health["tunIssue"]:
             request("manage", payload={"action":"settings","port":7890,"tun":True}, code=400, **csrf)
+            request("manage", payload={"action": "tun", "tun": True}, code=400, **csrf)
             assert not json.loads(request("manage"))["tun"]
+            assert any(e["category"] == "TUN" and e["level"] == "warn" for e in json.loads(request("events")))
+            assert b"CAP_NET_ADMIN" in request("events")
         assert b"zashboard" in request("zashboard/")
         assert b"MetaCubeXD" in request("metacubexd/")
         assert b"/app/miproxy/api" in request("metacubexd/config.js")
@@ -113,6 +122,7 @@ def run(stage):
         print("PASS install, start/status, gateway, admin checks, WebSocket")
         request("manage", payload={"action":"source","source":"remote","url":url,"hours":6}, **csrf)
         assert b"private123" not in request("manage")
+        assert b"private123" not in request("events") and b"abc:#" not in request("events")
         assert "nodeA" in json.loads(request("api/proxies"))["proxies"]
         Subscription.body = fixture.replace(b"nodeA", b"nodeB")
         request("manage", payload={"action":"refresh"}, **csrf)
@@ -158,6 +168,7 @@ def run(stage):
         sentinel = var / "user.file"
         sentinel.write_text("untouched")
         cmd("uninstall_init", wizard_data_action="delete")
+        assert not (var / "run/events.json").exists() and not (var / "run/events.lock").exists()
         assert sentinel.exists() and local.exists() and not settings.exists() and not config.exists()
         print("PASS upgrade, keep/reinstall, local file, disabled subscription and purge")
         (etc / "settings.conf").write_text("wizard_http_port=7890; wizard_api_port=9090; wizard_tun_enable=false\n"
@@ -176,6 +187,7 @@ def run(stage):
             cmd("upgrade_callback")
             health = json.loads(request("manage"))
             assert health["online"] and health["warning"] and not health["tun"]
+            assert any("已恢复普通代理" in e["message"] for e in json.loads(request("events")))
             assert not health["tunActive"] and b"nodeA" in request("api/proxies")
             print("PASS saved TUN request falls back to ordinary proxy without TUN device")
         cmd("main", "stop")

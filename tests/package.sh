@@ -14,7 +14,19 @@ for package in "$@"; do
     tar -xzf "$package" -C "$work"
     cd "$work"
     tar -xzf app.tgz -C target
-    for script in cmd/* target/server/{manager,mihomo}; do test -x "$script"; done
+    manager=target/server/manager
+    if [[ "$package" == *-tun-* ]]; then
+      manager=target/server/manager-bin
+      grep -q '"run-as": "root"' config/privilege
+      test -x cmd/local-prepare && test -x cmd/local-entry.sh
+      for script in cmd/{main,install_callback,upgrade_callback,config_callback,refresh_sub,uninstall_init}; do
+        grep -q '/local-entry.sh' "$script"
+      done
+    else
+      grep -q '"run-as": "package"' config/privilege
+      test ! -e cmd/local-prepare && test ! -e cmd/local-entry.sh
+    fi
+    for script in cmd/* "$manager" target/server/mihomo; do test -x "$script"; done
     case "$package" in
       *x86_64.fpk) arch=x86_64; machine=x86-64; platform=x86 ;;
       *arm64.fpk) arch=aarch64; machine=aarch64; platform=arm ;;
@@ -24,10 +36,9 @@ for package in "$@"; do
       test -s "target/ui/$page"
     done
     grep -q 'gatewaySocket' target/ui/config
-    grep -q '"run-as": "root"' config/privilege
     grep -Eq "^platform *= *$platform *$" manifest
-    for exe in target/server/{manager,mihomo}; do file "$exe" | grep -q "$machine"; done
-    echo "PASS $arch package layout"
+    for exe in "$manager" target/server/mihomo; do file "$exe" | grep -q "$machine"; done
+    echo "PASS $package layout"
     if [[ "$arch" != "$(uname -m)" ]]; then exit 0; fi
     cmd/install_init
     wizard_proxy_user=smoke wizard_proxy_pass="$(openssl rand -hex 16)" cmd/install_callback

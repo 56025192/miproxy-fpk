@@ -103,7 +103,8 @@ func writeFiles(files []change) error {
 // Keep the previous validated configuration available until the live core accepts the new one.
 func (a app) apply(s settings, raw []byte, live bool) error {
 	if live && s.Tun {
-		if reason := tunProblem(); reason != "" {
+		if reason := a.permissions().issue(); reason != "" {
+			a.event("warn", "TUN", reason)
 			return errors.New(reason)
 		}
 	}
@@ -130,7 +131,7 @@ func (a app) apply(s settings, raw []byte, live bool) error {
 	}
 	if same {
 		if live && s.Tun {
-			return verifyTun()
+			return a.verifyTun(true)
 		}
 		if live {
 			return nil
@@ -157,11 +158,22 @@ func (a app) apply(s settings, raw []byte, live bool) error {
 	}
 	if live {
 		err = a.reload()
-		if err == nil && s.Tun {
-			err = verifyTun()
+		var previous settings
+		_ = json.Unmarshal(prev[1].data, &previous)
+		if err == nil && (s.Tun || previous.Tun) {
+			err = a.verifyTun(s.Tun)
+			if err != nil {
+				a.event("warn", "TUN", err.Error())
+			}
 		}
 		if err != nil {
-			return errors.Join(errors.New("热重载失败，尝试恢复上一份配置"), err, writeFiles(prev), a.reload())
+			rollback := errors.Join(writeFiles(prev), a.reload())
+			if rollback != nil {
+				a.event("error", "内核", "热重载和回滚均未完成，请检查配置并重启")
+			} else {
+				a.event("warn", "内核", "热重载失败，已重新加载上一份配置")
+			}
+			return errors.Join(errors.New("热重载失败，尝试恢复上一份配置"), err, rollback)
 		}
 	}
 	return nil
@@ -243,7 +255,7 @@ func (a app) uninstall() error {
 			paths = append(paths, dir+"/"+filepath.Base(p))
 		}
 	}
-	for _, name := range []string{"repair", "retry", "online", "problem", "tun-warning"} {
+	for _, name := range []string{"repair", "retry", "online", "problem", "tun-warning", "core.pid", "events.json", "events.lock"} {
 		paths = append(paths, a.data+"/run/"+name)
 	}
 	for _, name := range paths {

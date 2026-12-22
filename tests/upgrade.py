@@ -84,6 +84,11 @@ dns:
                 source.unlink()
             if case == "empty-settings":
                 (etc / "settings.conf").write_bytes(b"")
+            if case == "broken-cache" and (new / "cmd/local-prepare").exists():
+                # A non-root daemon cannot own or signal a previous root daemon.
+                refused = subprocess.run([new / "cmd/upgrade_init"], cwd=stage, env=env, timeout=5)
+                assert refused.returncode != 0
+                cmd(old, "main", "stop")
             cmd(new if case == "broken-cache" else old, "upgrade_init")
             target.unlink()
             target.symlink_to(new / "target")
@@ -103,8 +108,10 @@ dns:
                 assert sock.connect_ex(("127.0.0.1", 9090)) != 0
             print("PASS", version, case, "upgrade, auto-start, gateway, nodes, authentication and backup")
         finally:
-            if (target / "server/manager").exists():
+            if target.resolve() == new / "target":
                 cmd(new, "main", "stop")
+            elif not legacy:
+                cmd(old, "main", "stop")
             if (var / "app.pid").exists():
                 cmd(old, "main", "stop")
 
@@ -114,6 +121,7 @@ if __name__ == "__main__":
     parser.add_argument("current")
     parser.add_argument("v27")
     parser.add_argument("v28", nargs="?")
+    parser.add_argument("v29", nargs="?")
     args = parser.parse_args()
     # Reap orphaned old cores so v2.7's kill -0 check sees their exit.
     assert ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) == 0
@@ -127,3 +135,8 @@ if __name__ == "__main__":
             mid = Path(temp) / "mid"
             unpack(args.v28, mid)
             test(mid, new, "2.8.0", "normal")
+
+        if args.v29:
+            prior = Path(temp) / "prior"
+            unpack(args.v29, prior)
+            test(prior, new, "2.9.0", "normal")

@@ -18,6 +18,7 @@ func (a app) live() bool                 { _, e := os.Stat(a.runFile("online"));
 func (a app) retry() error               { return atomicWrite(a.runFile("retry"), []byte("1")) }
 func (a app) problem(text string) {
 	log.Print(text)
+	a.event("error", "内核", "代理启动失败或意外退出，请检查概览中的错误提示")
 	if err := atomicWrite(a.runFile("problem"), []byte(text)); err != nil {
 		log.Print(err)
 	}
@@ -54,6 +55,9 @@ func (a app) launch(c *coreProcess) error {
 		return e
 	}
 	probe, e := net.Listen("tcp", fmt.Sprintf(":%d", s.Port))
+	if errors.Is(e, os.ErrPermission) {
+		return fmt.Errorf("端口 %d 需要额外权限，请选择 1024 以上端口", s.Port)
+	}
 	if e != nil {
 		return fmt.Errorf("代理端口 %d 已被占用，请在设置中更换端口", s.Port)
 	}
@@ -72,6 +76,9 @@ func (a app) launch(c *coreProcess) error {
 	done := make(chan struct{})
 	c.cmd, c.done = cmd, done
 	go func() { cmd.Wait(); close(done) }()
+	if e = atomicWrite(a.runFile("core.pid"), []byte(fmt.Sprintf("%d %s", cmd.Process.Pid, startTicks(cmd.Process.Pid)))); e != nil {
+		return e
+	}
 	for range 200 {
 		select {
 		case <-done:
@@ -94,6 +101,9 @@ func (a app) launch(c *coreProcess) error {
 func (a app) serve() error {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	if err := a.stopOrphan(); err != nil {
+		return err
+	}
 	ln, err := a.listen()
 	if err != nil {
 		return err
@@ -103,10 +113,14 @@ func (a app) serve() error {
 	failure := make(chan error, 1)
 	go func() { failure <- server.Serve(ln) }()
 	var child coreProcess
+	stop := make(chan struct{})
+	a.event("info", "服务", "管理服务已启动，使用非 root 包用户")
+	defer close(stop)
 	defer func() {
 		server.Close()
+		a.event("info", "服务", "管理服务正在停止")
 		child.stop()
-		for _, name := range []string{"core.sock", "online", "manager.pid"} {
+		for _, name := range []string{"core.sock", "online", "core.pid", "manager.pid"} {
 			os.Remove(a.runFile(name))
 		}
 	}()
@@ -120,6 +134,15 @@ func (a app) serve() error {
 			return
 		}
 		os.Remove(a.runFile("problem"))
+		a.event("info", "内核", "mihomo 控制接口与代理端口已就绪")
+		if saved, e := a.read(); e == nil && privilegedDNS(saved.DNSListen) {
+			a.event("warn", "设置", "旧 DNS 监听端口需要额外权限，请在高级 DNS 设置改用 1053 或留空")
+		}
+		if reason := a.permissions().issue(); reason != "" {
+			a.event("warn", "TUN", reason)
+		} else {
+			a.event("info", "TUN", "mihomo 网络权限和设备检查通过")
+		}
 		if err := atomicWrite(a.runFile("online"), []byte("1")); err != nil {
 			a.problem(err.Error())
 		}
@@ -129,6 +152,7 @@ func (a app) serve() error {
 		return err
 	}
 	go a.schedule()
+	go a.monitorTun(stop)
 	ticker := time.NewTicker(400 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -150,4 +174,26 @@ func (a app) serve() error {
 			}
 		}
 	}
+}
+
+// Executing a file with capabilities can clear the parent-death signal.
+// Only clean up the exact previous core after its supervisor has gone.
+func (a app) stopOrphan() error {
+	p := a.coreProcess()
+	if p == nil {
+		return nil
+	}
+	defer p.Release()
+	if err := p.Signal(syscall.SIGTERM); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		return err
+	}
+	for range 60 {
+		old := a.coreProcess()
+		if old == nil {
+			return nil
+		}
+		old.Release()
+		time.Sleep(100 * time.Millisecond)
+	}
+	return errors.New("上一个 mihomo 实例尚未退出，请先停止旧版服务")
 }

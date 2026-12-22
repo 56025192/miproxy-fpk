@@ -45,9 +45,10 @@ func (a app) console(token string) http.HandlerFunc {
 				host = u.Hostname()
 			}
 			online := a.live()
+			t := a.inspectTun(online)
 			json.NewEncoder(w).Encode(object{
 				"token": token, "online": online, "problem": string(issue), "repair": repair == nil || err != nil,
-				"tunActive": online && s.Tun && tunUp(), "tunIssue": tunProblem(), "warning": string(warning), "root": os.Geteuid() == 0,
+				"tunStatus": t, "tunActive": online && t.active(), "tunIssue": t.issue(), "warning": string(warning), "root": os.Geteuid() == 0,
 				"mode": s.Mode, "tun": s.Tun, "port": s.Port, "auth": s.User != "", "dns": s.DNSListen,
 				"source": s.Type, "host": host, "hours": s.Hours, "updated": last.Unix(),
 			})
@@ -76,7 +77,29 @@ func (a app) console(token string) http.HandlerFunc {
 	}
 }
 
-func (a app) change(in action) error {
+func (a app) change(in action) (result error) {
+	defer func() {
+		label := map[string]string{"retry": "重试启动", "refresh": "刷新订阅", "source": "更新订阅", "mode": "切换模式", "settings": "保存设置", "recover": "恢复配置", "tun": "关闭 TUN"}[in.Action]
+		if label == "" {
+			return
+		}
+		category := "设置"
+		switch in.Action {
+		case "source", "refresh":
+			category = "订阅"
+		case "tun":
+			category = "TUN"
+			if in.Tun {
+				label = "启用 TUN"
+			}
+		}
+		if result == nil {
+			a.event("info", category, label+"成功")
+		} else {
+			a.event("warn", category, label+"失败，请检查状态和参数")
+		}
+	}()
+
 	if in.Action == "retry" {
 		if _, e := os.Stat(a.runFile("repair")); e == nil {
 			if e = a.install(true); e != nil {
@@ -147,6 +170,11 @@ func (a app) change(in action) error {
 		default:
 			return errors.New("请选择订阅类型")
 		}
+	case "tun":
+		if !a.live() {
+			return errors.New("请先启动代理内核")
+		}
+		s.Tun = in.Tun
 	case "mode":
 		s.Mode = in.Mode
 	case "settings", "recover":
@@ -158,6 +186,9 @@ func (a app) change(in action) error {
 			if e != nil || net.ParseIP(host) == nil || pe != nil || n < 1 || n > 65535 {
 				return errors.New("DNS 监听请填写 IP 和端口")
 			}
+		}
+		if s.DNSListen != in.DNS && privilegedDNS(in.DNS) {
+			return errors.New("该 DNS 端口需要额外权限，请使用 1053 等高端口")
 		}
 		s.DNSListen = in.DNS
 		if in.ClearAuth && in.Action != "recover" {
@@ -196,11 +227,29 @@ func (a app) change(in action) error {
 	if in.Action == "recover" {
 		os.Remove(a.runFile("repair"))
 	}
-	if in.Action == "settings" {
+	if in.Action == "settings" || in.Action == "tun" {
 		os.Remove(a.runFile("tun-warning"))
 	}
 	if !live {
 		return a.retry()
 	}
 	return nil
+}
+
+// Linux allows administrators to choose the first unprivileged port.
+func privilegedDNS(address string) bool {
+	_, port, e := net.SplitHostPort(address)
+	if e != nil {
+		return false
+	}
+	n, e := strconv.Atoi(port)
+	if e != nil {
+		return false
+	}
+	value, _ := os.ReadFile("/proc/sys/net/ipv4/ip_unprivileged_port_start")
+	first, e := strconv.Atoi(strings.TrimSpace(string(value)))
+	if e != nil {
+		first = 1024
+	}
+	return n < first
 }

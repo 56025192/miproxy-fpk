@@ -6,14 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"os/exec"
 	"os/user"
 	"path"
-	"strconv"
+
 	"strings"
 	"time"
 )
@@ -97,6 +99,11 @@ func (a app) handler() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		if p == prefix+"/events" && r.Method == "GET" {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			json.NewEncoder(w).Encode(a.events())
+			return
+		}
 		if p == prefix+"/manage" {
 			console(w, r)
 			return
@@ -165,16 +172,15 @@ func (a app) listen() (net.Listener, error) {
 		return nil, err
 	}
 	// Only the local gateway should be able to supply trusted X-Trim headers.
-	if os.Geteuid() == 0 {
-		if g, e := user.LookupGroup("www-data"); e == nil {
-			gid, e := strconv.Atoi(g.Gid)
-			if e == nil {
-				err = os.Chown(name, -1, gid)
+	err = os.Chmod(name, 0600)
+	if err == nil {
+		// Grant access to the gateway on this socket only. Never join a
+		// system-wide service group or accept arbitrary local identity headers.
+		if _, e := user.Lookup("www-data"); e == nil {
+			if e = exec.Command("setfacl", "-m", "u:www-data:rw", name).Run(); e != nil {
+				log.Print("网关套接字无法设置 www-data ACL，仅允许属主或特权网关访问")
 			}
 		}
-	}
-	if err == nil {
-		err = os.Chmod(name, 0660)
 	}
 	if err != nil {
 		ln.Close()

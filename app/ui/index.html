@@ -2,38 +2,51 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MiProxy · 网络管理</title>
     <link rel="icon" href="images/icon_64.png" />
     <link rel="stylesheet" href="console.css" />
     <script defer src="console.js"></script>
   </head>
   <body>
-    <header>
-      <div class="wrap bar">
-        <a class="brand" href="#overview"
-          ><svg viewBox="0 0 40 40" aria-hidden="true">
-            <rect width="40" height="40" rx="12" fill="#10675c" />
-            <path
-              d="M9 27V14l11 10 11-10v13"
-              stroke="white"
-              stroke-width="4"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              fill="none"
-            />
-            <circle cx="20" cy="13" r="3" fill="#b7f87e" /></svg
-          >MiProxy</a
-        >
-        <nav>
-          <a href="#overview">概览</a><a href="#nodes">代理节点</a><a href="#connections">连接</a
-          ><a href="#source">订阅</a><a href="#settings">设置</a>
-        </nav>
-        <span id="health" class="pill">正在连接</span>
+    <aside>
+      <a class="brand" href="#overview"
+        ><img src="images/icon_256.png" width="38" height="38" alt="" />MiProxy</a
+      >
+      <nav aria-label="主导航">
+        <a href="#overview" data-icon="home">概览</a>
+        <a href="#nodes" data-icon="globe">代理节点</a>
+        <a href="#connections" data-icon="activity">连接</a>
+        <a href="#source" data-icon="rss">订阅</a>
+        <a href="#logs" data-icon="logs">诊断与日志</a>
+        <a href="#settings" data-icon="settings">设置</a>
+      </nav>
+      <div class="outside">
+        <small>高级面板</small
+        ><a id="zash" href="./zashboard/" data-icon="layers">Zashboard<i data-icon="external"></i></a
+        ><a href="./metacubexd/" data-icon="cube">MetaCubeXD<i data-icon="external"></i></a>
       </div>
-    </header>
-    <main class="wrap">
-      <div id="notice" hidden>
+      <footer>
+        <i data-icon="chip"></i>
+        <div>MiProxy 3.0.0<small id="version">mihomo</small></div>
+      </footer>
+    </aside>
+    <main>
+      <header>
+        <h1 id="heading">概览</h1>
+        <div class="inline">
+          <span class="health" id="health">连接中</span>
+          <button
+            class="square"
+            id="sync"
+            data-icon="refresh"
+            title="刷新状态"
+            aria-label="刷新状态"
+          ></button>
+          <button class="square" id="theme" data-icon="moon" title="切换主题" aria-label="切换主题"></button>
+        </div>
+      </header>
+      <div id="notice" role="status" hidden>
         <div>
           <strong id="message"></strong>
           <p id="hint"></p>
@@ -41,179 +54,288 @@
         <button id="retry">重试启动</button>
       </div>
       <section id="overview">
-        <div class="headline">
-          <div>
-            <h1>网络概览</h1>
-            <p id="brief">正在读取本机状态…</p>
-          </div>
-          <button data-go="source" class="primary">管理订阅 <span>↗</span></button>
-        </div>
         <div class="grid">
           <article class="hero">
-            <svg class="wave" viewBox="0 0 460 260" aria-hidden="true" preserveAspectRatio="none">
-              <g id="lines"></g>
+            <svg class="world" viewBox="0 0 360 230" fill="none" aria-hidden="true">
+              <defs>
+                <radialGradient id="orb" cx=".27" cy=".28" r=".8">
+                  <stop stop-color="#83e4ff" stop-opacity=".26" />
+                  <stop offset=".8" stop-color="#76a5ff" stop-opacity=".08" />
+                  <stop offset="1" stop-color="#abdbff" stop-opacity=".34" />
+                </radialGradient>
+                <pattern id="dots" width="4.6" height="4.6" patternUnits="userSpaceOnUse">
+                  <circle cx="2.3" cy="2.3" r="1.3" fill="#e0faff" opacity=".74" />
+                </pattern>
+                <clipPath id="earth"><circle cx="206" cy="135" r="117" /></clipPath>
+                <radialGradient id="glow">
+                  <stop stop-color="#fff" />
+                  <stop offset=".25" stop-color="#acfaff" stop-opacity=".8" />
+                  <stop offset="1" stop-color="#86efff" stop-opacity="0" />
+                </radialGradient>
+              </defs>
+              <circle cx="206" cy="135" r="117" stroke="#cceaff" stroke-opacity=".6" fill="url(#orb)" />
+              <g clip-path="url(#earth)" transform="rotate(-16 206 135)">
+                <g id="meridians" stroke="#d9f4ff" stroke-opacity=".29" stroke-width=".68"></g>
+                <path
+                  fill="url(#dots)"
+                  d="M77 62l65-46 93-9 71 45-10 6-19-7-4 9 9 8-7 13-8 2 4-13-21-2-4 6-13 2 8 13-6 14-9-4-2-9-4 14 2 10-10 14-21 4-8 14 7 8-3 8-14-13-7-20-11-1-14 19-7-19-8-10-9-4-3 8-14-15-11 1-13-14zM243 97l5 7-6 11-12 4 10-9zM215 135l7 7-1 8-6-5zM200 158l10-6 8 8-9 13-12-3zM174 159l18 19 21 6-19 1-12-9zM225 164l22 5 10 11-11-5-12 1zM229 197l16-10 7 8 9-3 14 14-6 13-39 22-21-16 7-19zM104 143l9 2 7 16-12 14-16-13z"
+                />
+              </g>
+              <g stroke="#c7f5ff" stroke-width="1.15">
+                <path d="M5 203Q92 57 170 111T321 57" opacity=".64" />
+                <path d="M57 167Q205 -15 251 114T370 50" opacity=".7" />
+                <path d="M36 187Q151 222 290 63" opacity=".9" />
+                <path d="M64 100Q210 69 274 199" opacity=".55" stroke-dasharray="4 4" />
+              </g>
+              <g id="beacons"></g>
             </svg>
-            <div class="kicker"><i></i> MiProxy <span> / </span> <span id="routeType">代理服务</span></div>
-            <h2 id="current">读取中…</h2>
-            <div class="caption" id="currentNote">当前代理</div>
-            <div class="heroFoot">
-              <span id="port">端口 —</span><button data-go="nodes">切换节点 <span>→</span></button>
+            <div class="heroLabel" data-icon="pin">当前节点<span id="currentNote"></span></div>
+            <button class="selectedNode" data-go="nodes">
+              <span id="current">读取中</span><i data-icon="chevron"></i>
+            </button>
+            <div class="seg" aria-label="代理模式">
+              <button data-mode="rule" data-icon="route">规则</button
+              ><button data-mode="global" data-icon="globe">全局</button
+              ><button data-mode="direct" data-icon="forward">直连</button>
             </div>
           </article>
-          <article class="card">
-            <h3>代理模式</h3>
-            <div class="seg" id="modes">
-              <button data-mode="rule">规则</button><button data-mode="global">全局</button
-              ><button data-mode="direct">直连</button>
-            </div>
-            <p id="modeNote">按规则选择直连或代理。</p>
-            <div class="row split">
-              <div>
-                <b>TUN 模式</b>
-                <p id="tunLabel">检测中</p>
-              </div>
-              <button data-go="settings">设置 <span>›</span></button>
-            </div>
-          </article>
-        </div>
-        <div class="grid lower">
-          <article class="card">
+          <article class="tunCard">
             <div class="row">
-              <h3>实时流量</h3>
+              <h2><i class="icon blue" data-icon="shield"></i>TUN 模式</h2>
+              <button
+                role="switch"
+                class="switch"
+                aria-label="启用 TUN"
+                aria-checked="false"
+                disabled
+                data-tun
+              ></button>
+            </div>
+            <div>
+              <strong class="tunLabel" data-tun-label>正在检查</strong>
+              <p data-tun-detail></p>
+            </div>
+            <button class="link" data-go="logs">查看诊断<i data-icon="arrow"></i></button>
+          </article>
+          <article class="traffic">
+            <div class="row">
+              <h2>实时流量</h2>
               <small>最近 60 秒</small>
             </div>
-            <div class="stats">
-              <div><small class="down">↓ 下载</small><strong id="down">—</strong></div>
-              <div><small class="up">↑ 上传</small><strong id="up">—</strong></div>
-              <div><small>活跃连接</small><strong id="active">—</strong></div>
+            <div class="rates">
+              <div>
+                <small><i class="blue" data-icon="down"></i>下载速度</small><strong id="down">—</strong
+                ><small id="downUnit"></small>
+              </div>
+              <div>
+                <small><i class="green" data-icon="up"></i>上传速度</small><strong id="up">—</strong
+                ><small id="upUnit"></small>
+              </div>
+              <button class="plain" data-go="connections">
+                <small><i class="purple" data-icon="activity"></i>活跃连接</small
+                ><strong id="active">—</strong>
+              </button>
             </div>
-            <svg
-              viewBox="0 0 620 132"
-              class="plot"
-              preserveAspectRatio="none"
-              aria-label="每两秒采样一次的下载和上传速率"
-            >
-              <defs>
-                <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
-                  <stop stop-color="#0baa88" stop-opacity=".22" />
-                  <stop offset="1" stop-color="#0baa88" stop-opacity=".02" />
-                </linearGradient>
-              </defs>
-              <path d="M0 6H620M0 46H620M0 86H620M0 126H620" stroke="#dce6e4" stroke-dasharray="5 6" />
-              <path id="area" fill="url(#fade)" />
-              <polyline id="dl" fill="none" stroke="#00a389" stroke-width="2.5" />
-              <polyline id="ul" fill="none" stroke="#6078ed" stroke-width="2.5" />
-            </svg>
-            <div class="row"><small>60 秒前</small><small id="total"></small><small>现在</small></div>
-          </article>
-          <article class="card">
-            <div class="row">
-              <h3>订阅状态</h3>
-              <button id="refresh" class="link">立即刷新</button>
-            </div>
-            <div class="item"><span>来源</span><b id="provider">—</b></div>
-            <div class="item"><span>自动刷新</span><b id="interval">—</b></div>
-            <div class="item"><span>缓存写入</span><b id="updated">—</b></div>
-            <div class="split">
-              <h3>高级面板</h3>
-              <div class="links">
-                <a id="zash" href="./zashboard/">Zashboard ↗</a><a href="./metacubexd/">MetaCubeXD ↗</a>
+            <div class="chart">
+              <svg viewBox="0 0 620 126" preserveAspectRatio="none" aria-label="实时流量曲线">
+                <defs>
+                  <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+                    <stop stop-color="#3477ff" stop-opacity=".22" />
+                    <stop offset="1" stop-color="#3477ff" stop-opacity=".01" />
+                  </linearGradient>
+                </defs>
+                <path d="M0 5H620M0 44H620M0 83H620M0 122H620" stroke="currentColor" stroke-dasharray="4 4" />
+                <path id="area" fill="url(#fade)" />
+                <polyline id="ul" fill="none" stroke="#14c2a2" stroke-width="2.5" />
+                <polyline id="dl" fill="none" stroke="#3477ff" stroke-width="2.5" />
+              </svg>
+              <div class="row">
+                <small>60 秒前</small><small>45 秒</small><small>30 秒</small><small>15 秒</small
+                ><small>现在</small>
               </div>
             </div>
+            <div id="total"></div>
+          </article>
+          <article class="quick">
+            <h2>快捷管理</h2>
+            <button data-go="source">
+              <i class="icon purple" data-icon="rss"></i><span>订阅管理<small id="provider">—</small></span
+              ><i data-icon="chevron"></i>
+            </button>
+            <button data-go="settings">
+              <i class="icon blue" data-icon="port"></i><span>混合端口<small id="port">—</small></span
+              ><i data-icon="chevron"></i>
+            </button>
+            <button data-go="settings">
+              <i class="icon green" data-icon="lock"></i><span>代理认证<small id="authStatus">—</small></span
+              ><i data-icon="chevron"></i>
+            </button>
           </article>
         </div>
+        <article>
+          <div class="row">
+            <h2>最近事件</h2>
+            <button class="link" data-go="logs">全部日志<i data-icon="arrow"></i></button>
+          </div>
+          <div id="recent"></div>
+        </article>
       </section>
       <section id="nodes" hidden>
-        <div class="headline">
-          <div>
-            <h1>代理节点</h1>
-            <p>点击节点进行切换，自动策略组由内核选择。</p>
-          </div>
-          <button id="reload">刷新列表</button>
+        <div class="row tools">
+          <input
+            type="search"
+            id="nodeSearch"
+            placeholder="搜索节点或策略组"
+            aria-label="搜索节点或策略组"
+          /><button id="reload" data-icon="refresh">刷新列表</button>
         </div>
         <div id="groups" class="stack"></div>
       </section>
       <section id="connections" hidden>
-        <div class="headline">
-          <h1>活跃连接</h1>
-          <input type="search" id="search" placeholder="搜索域名、地址或节点" aria-label="搜索连接" />
-        </div>
-        <article class="card"><div id="flow"></div></article>
+        <article>
+          <div class="row tools">
+            <h2 id="flowCount">活跃连接</h2>
+            <input type="search" id="search" placeholder="搜索域名、地址或节点" aria-label="搜索连接" />
+          </div>
+          <div id="flow"></div>
+        </article>
       </section>
       <section id="source" hidden>
-        <div class="headline">
-          <div>
-            <h1>订阅管理</h1>
-            <p id="sourceInfo"></p>
-          </div>
-        </div>
-        <form class="card form" id="subForm">
-          <label
-            >订阅来源<select id="kind">
-              <option value="remote">远程订阅</option>
-              <option value="snapshot">导入 YAML 文件</option>
-              <option value="none">停用订阅</option>
-            </select></label
-          >
-          <div id="remote" class="stack">
+        <div class="grid forms">
+          <form id="subForm">
+            <h2><i data-icon="rss" class="icon purple"></i>订阅设置</h2>
             <label
-              >订阅地址<input autocomplete="off" type="password" id="url" placeholder="https://…"
-            /></label>
-            <label
-              >自动刷新<select id="hours">
-                <option value="0">关闭</option>
-                <option value="1">每小时</option>
-                <option value="6">每 6 小时</option>
-                <option value="12">每 12 小时</option>
-                <option value="24">每天</option>
+              >订阅来源<select id="kind">
+                <option value="remote">远程订阅</option>
+                <option value="snapshot">上传 YAML 文件</option>
+                <option value="none">停用订阅</option>
               </select></label
             >
+            <div id="remote" class="stack">
+              <label
+                >订阅地址<input autocomplete="off" type="password" id="url" placeholder="https://…"
+              /></label>
+              <label
+                >自动刷新<select id="hours">
+                  <option value="0">关闭</option>
+                  <option value="1">每小时</option>
+                  <option value="6">每 6 小时</option>
+                  <option value="12">每 12 小时</option>
+                  <option value="24">每天</option>
+                </select></label
+              >
+            </div>
+            <label id="upload" hidden>本地文件<input type="file" id="file" accept=".yaml,.yml,.txt" /></label>
+            <p id="sourceHelp"></p>
+            <div class="actions"><button class="primary" data-icon="check">保存并应用</button></div>
+          </form>
+          <article>
+            <h2>当前订阅</h2>
+            <div class="item"><span>来源</span><b id="sourceInfo">—</b></div>
+            <div class="item"><span>自动刷新</span><b id="interval">—</b></div>
+            <div class="item"><span>缓存写入</span><b id="updated">—</b></div>
+            <button id="refresh" data-icon="refresh">立即刷新</button>
+          </article>
+        </div>
+      </section>
+      <section id="logs" hidden>
+        <article>
+          <div class="row">
+            <h2><i class="icon blue" data-icon="shield"></i>TUN 诊断</h2>
+            <button
+              role="switch"
+              class="switch"
+              aria-label="启用 TUN"
+              aria-checked="false"
+              disabled
+              data-tun
+            ></button>
           </div>
-          <label id="upload" hidden>本地文件<input type="file" id="file" accept=".yaml,.yml,.txt" /></label>
-          <p id="sourceHelp">仅使用可信的 Clash YAML，最大 16 MiB。新配置通过检查后才会生效。</p>
-          <div class="actions"><button class="primary">保存并应用</button></div>
-        </form>
+          <div id="checkGrid"></div>
+          <div class="summary">
+            <strong data-tun-label></strong>
+            <p data-tun-detail></p>
+            <p id="evidence"></p>
+          </div>
+          <p id="uid"></p>
+        </article>
+        <article>
+          <div class="row tools">
+            <h2>运行日志</h2>
+            <div class="inline">
+              <select id="filter" aria-label="筛选事件">
+                <option value="">全部事件</option>
+                <option>TUN</option>
+                <option>内核</option>
+                <option>服务</option>
+                <option>订阅</option>
+                <option>设置</option>
+                <option value="errors">异常</option></select
+              ><button data-icon="download" id="export">导出</button>
+            </div>
+          </div>
+          <div id="events"></div>
+          <p>保留最近 150 条事件，时间按浏览器所在时区显示。</p>
+        </article>
       </section>
       <section id="settings" hidden>
-        <div class="headline">
-          <div>
-            <h1>代理设置</h1>
-            <p>通过飞牛管理员账号管理本机代理。</p>
+        <div class="grid forms">
+          <form id="preferences">
+            <h2><i class="icon blue" data-icon="port"></i>局域网代理</h2>
+            <label
+              >HTTP / SOCKS5 混合端口<input id="portInput" type="number" min="1" max="65535" required
+            /></label>
+            <div class="row">
+              <h3>代理认证</h3>
+              <span id="authState"></span>
+            </div>
+            <div class="pair">
+              <label>用户名<input autocomplete="off" id="user" placeholder="留空保持不变" /></label
+              ><label
+                >密码<input
+                  autocomplete="new-password"
+                  id="password"
+                  type="password"
+                  placeholder="留空保持不变"
+              /></label>
+            </div>
+            <label class="check"><input id="resetAuth" type="checkbox" />清除认证，允许局域网免密使用</label>
+            <details id="dnsBox">
+              <summary>高级 DNS 设置</summary>
+              <label>DNS 监听地址<input id="dns" placeholder="例如 192.168.1.10:1053" /></label>
+              <p>只有其他设备使用 NAS 作为 DNS 时才需填写。留空关闭对外监听。</p>
+            </details>
+            <div class="actions">
+              <button type="button" id="cancel">还原</button
+              ><button class="primary" id="save">保存设置</button>
+            </div>
+          </form>
+          <div class="stack">
+            <article class="tunCard">
+              <div class="row">
+                <h2><i class="icon blue" data-icon="shield"></i>TUN 模式</h2>
+                <button
+                  role="switch"
+                  class="switch"
+                  aria-label="启用 TUN"
+                  aria-checked="false"
+                  disabled
+                  data-tun
+                ></button>
+              </div>
+              <div>
+                <strong class="tunLabel" data-tun-label></strong>
+                <p data-tun-detail></p>
+              </div>
+              <button class="link" data-go="logs">查看诊断<i data-icon="arrow"></i></button>
+            </article>
+            <article>
+              <h2>高级面板</h2>
+              <div id="extra"></div>
+            </article>
           </div>
         </div>
-        <form id="preferences" class="card form">
-          <h3>局域网代理</h3>
-          <label
-            >HTTP / SOCKS5 混合端口<input id="portInput" type="number" min="1" max="65535" required
-          /></label>
-          <div class="pair">
-            <label>代理用户名<input autocomplete="off" id="user" placeholder="留空保持不变" /></label
-            ><label
-              >代理密码<input
-                autocomplete="new-password"
-                id="password"
-                type="password"
-                placeholder="留空保持不变"
-            /></label>
-          </div>
-          <label class="check"
-            ><input id="resetAuth" type="checkbox" />清除代理认证，允许局域网免密连接</label
-          >
-          <p id="authState"></p>
-          <div class="split">
-            <div class="row">
-              <h3>TUN 模式</h3>
-              <label class="check"><input type="checkbox" id="tun" />启用</label>
-            </div>
-            <p id="capability"></p>
-            <p>开启会修改 NAS 路由和 DNS。远程操作前请确保可以从局域网恢复访问。</p>
-          </div>
-          <label>DNS 监听地址<input id="dns" placeholder="留空不对外提供 DNS" /></label>
-          <p>只有其他设备使用 NAS 作为 DNS 时才需填写，例如 192.168.1.10:53。</p>
-          <div class="actions"><button id="save" class="primary">保存设置</button></div>
-        </form>
       </section>
-      <footer><span>MiProxy 2.9.0</span><span id="version"></span><span>飞牛统一网关</span></footer>
     </main>
     <div id="toast" role="status" hidden></div>
   </body>

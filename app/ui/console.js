@@ -4,8 +4,8 @@ const text = (id, value) => {
   $(id).textContent = value
 }
 const el = (tag, value) => Object.assign(document.createElement(tag), { textContent: value })
-const routes = ['overview', 'source', 'connections', 'nodes', 'settings']
-const modeNames = { rule: '规则', global: '全局', direct: '直连' }
+const routes = ['overview', 'source', 'connections', 'nodes', 'settings', 'logs']
+
 const help = {
   rule: '按分流规则为不同网站选择线路。',
   global: '所有代理流量使用 GLOBAL 策略组。',
@@ -28,28 +28,98 @@ zash.search = new URLSearchParams({
   disableUpgradeCore: '1',
 })
 $('zash').href = zash
-for (let i = 0; i < 39; i++) {
-  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-  p.setAttribute(
-    'd',
-    'M-10 ' +
-      (210 + i * 4) +
-      ' C155 ' +
-      (250 - i * 6) +
-      ' 215 ' +
-      (-140 + i * 12) +
-      ' 332 ' +
-      (98 + i * 3) +
-      ' S465 ' +
-      (193 - i * 8) +
-      ' 510 ' +
-      (8 + i * 3),
-  )
-  p.setAttribute('stroke', i % 4 ? '#a5f5c0' : '#d6ff76')
-  p.setAttribute('opacity', 0.19 + 0.009 * i)
-  p.setAttribute('fill', 'none')
-  $('lines').append(p)
+const icons = {
+  home: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2q-8 10 0 20 8-10 0-20',
+  activity: 'M2 12h5l3-9 4 18 3-9h5',
+  rss: 'M4 4a16 16 0 0 1 16 16M4 10a10 10 0 0 1 10 10M7 18a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
+  logs: 'M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM8 8h8M8 12h8M8 16h5',
+  settings:
+    'm9 4 1-2h4l1 2 2.4 1.4 2.2-.1 2 3.4L20 11v2l1.6 2.3-2 3.4-2.2-.1L15 20l-1 2h-4l-1-2-2.4-1.4-2.2.1-2-3.4L4 13v-2L2.4 8.7l2-3.4 2.2.1ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+  layers: 'm2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
+  external: 'M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M14 3h7v7M21 3 10 14',
+  cube: 'm12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10',
+  chip: 'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3',
+  moon: 'M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z',
+  sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19',
+  refresh: 'M21 10a9 9 0 0 0-15-5L3 8m0-5v5h5M3 14a9 9 0 0 0 15 5l3-3m0 5v-5h-5',
+  pin: 'M20 10q0 5-8 12Q4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  route:
+    'M7 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0M21 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M7 18h10a3 3 0 1 0 0-6H7a3 3 0 1 1 0-6h10',
+  forward: 'm3 10 18-7-7 18-3-8zM11 13 21 3',
+  shield: 'M12 2 3.5 5.5v6Q4 18 12 22q8-4 8.5-10.5v-6zM8 12l3 3 5-6',
+  down: 'M12 3v17m-7-7 7 7 7-7',
+  up: 'M12 21V4m-7 7 7-7 7 7',
+  arrow: 'M4 12h16m-6-6 6 6-6 6',
+  chevron: 'm9 5 7 7-7 7',
+  check: 'm4 12 5 5L20 6',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+  port: 'M3 5h18v14H3zM7 19v-6h10v6M8 9v1m4-1v1m4-1v1',
+  lock: 'M6 10h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2ZM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
 }
+function svg(parent, tag, attrs) {
+  const elem = document.createElementNS('http://www.w3.org/2000/svg', tag)
+  for (const [k, v] of Object.entries(attrs)) elem.setAttribute(k, v)
+  parent.append(elem)
+  return elem
+}
+function icon(holder, name) {
+  const s = svg(holder, 'svg', {
+    class: 'symbol',
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.8',
+    'stroke-linejoin': 'round',
+    'stroke-linecap': 'round',
+    'aria-hidden': 'true',
+  })
+  svg(s, 'path', { d: icons[name] })
+  holder.prepend(s)
+}
+for (const e of document.querySelectorAll('[data-icon]')) icon(e, e.dataset.icon)
+for (let i = 0; i < 8; i++) {
+  const a = (i * Math.PI) / 16
+  svg($('meridians'), 'ellipse', { cx: 206, cy: 135, rx: 117 * Math.sin(a), ry: 117 })
+  for (const sign of [-1, 1])
+    svg($('meridians'), 'ellipse', {
+      cx: 206,
+      cy: 135 + sign * 111 * Math.sin(a),
+      rx: 117 * Math.cos(a),
+      ry: 24 * Math.cos(a),
+    })
+}
+for (const [cx, cy] of [
+  [170, 111],
+  [290, 63],
+  [251, 114],
+  [114, 139],
+  [274, 199],
+]) {
+  svg($('beacons'), 'circle', { cx, cy, r: 15, fill: 'url(#glow)' })
+  svg($('beacons'), 'circle', { cx, cy, r: 3.3, fill: 'white' })
+}
+function theme(dark) {
+  document.documentElement.classList.toggle('dark', dark)
+  $('theme').replaceChildren()
+  icon($('theme'), dark ? 'sun' : 'moon')
+}
+try {
+  theme(localStorage.getItem('mi-theme') === 'dark')
+} catch {}
+$('theme').onclick = () => {
+  const dark = !document.documentElement.classList.contains('dark')
+  theme(dark)
+  try {
+    localStorage.setItem('mi-theme', dark ? 'dark' : 'light')
+  } catch {}
+}
+for (const a of document.querySelectorAll('.outside a')) {
+  const clone = a.cloneNode(true)
+  clone.removeAttribute('id')
+  $('extra').append(clone)
+}
+
 function toast(message) {
   clearTimeout(toastTimer)
   text('toast', message)
@@ -73,27 +143,140 @@ async function request(path, options = {}) {
 const sourceName = () =>
   ({ none: '未添加订阅', snapshot: '本地快照', local: 'NAS 文件', remote: state.host })[state.source] ||
   '待恢复'
+let events = []
+const many = (selector, fn) => document.querySelectorAll(selector).forEach(fn)
+const setMany = (selector, value) => many(selector, (e) => (e.textContent = value))
+function diagnose(s) {
+  const t = s.tunStatus
+  const seen = t.counters && t.tx + t.rx > 0
+  let label = '未开启',
+    detail = s.tunIssue || '权限就绪，开启后接管 NAS 本机流量'
+  if (!s.online) {
+    label = '内核离线'
+    detail = '请先恢复代理服务'
+  } else if (s.tunActive) {
+    label = seen ? '已开启 · 有流量' : '已开启'
+    detail = seen
+      ? '网卡累计收发 ' + bytes(t.rx + t.tx)
+      : t.counters
+        ? '网卡在线，暂未观察到流量'
+        : '网卡在线，无法读取流量计数'
+  } else if (s.tun || t.enabled || t.link) {
+    label = '尚未确认'
+    detail = s.tunIssue || '内核与网卡状态不一致，请查看诊断'
+  } else if (!t.configKnown) {
+    label = '状态未知'
+    detail = '暂时无法读取内核配置'
+  } else if (s.tunIssue) {
+    label = '暂不可用'
+  }
+  setMany('[data-tun-label]', label)
+  setMany('[data-tun-detail]', detail)
+  if (s.online && !s.tunActive && s.tunIssue && !t.admin && t.coreUID >= 0)
+    many('.tunCard [data-tun-detail]', (e) => (e.textContent = 'mihomo 未获得网络管理权限'))
+  many('[data-tun]', (b) => {
+    b.setAttribute('aria-checked', String(s.tun))
+    b.disabled = s.repair || !s.online || (!s.tun && !!s.tunIssue)
+    b.title = b.disabled ? detail : s.tun ? '关闭 TUN' : '开启 TUN'
+  })
+  $('checkGrid').replaceChildren()
+  for (const [key, ok, yes, no] of [
+    ['网络管理权限', t.admin, '已授权', t.coreUID < 0 ? '未知' : '未授权'],
+    ['TUN 设备', t.device, '可读写', '无法打开'],
+    ['内核 TUN', t.enabled, '已启用', t.configKnown ? '已关闭' : '未知'],
+    ['miproxy 网卡', t.link, '在线', '未就绪'],
+  ]) {
+    const box = el('div', ''),
+      b = el('b', ok ? yes : no)
+    if (ok) {
+      b.className = 'green'
+      icon(b, 'check')
+    }
+    box.append(el('small', key), b)
+    $('checkGrid').append(box)
+  }
+  text(
+    'uid',
+    '管理服务 UID ' +
+      t.managerUID +
+      '　·　mihomo UID ' +
+      (t.coreUID < 0 ? '未知' : t.coreUID) +
+      '　·　管理服务未持有网络管理权限',
+  )
+  text(
+    'evidence',
+    s.tunActive
+      ? (t.counters ? '网卡接收 ' + bytes(t.rx) + '，发送 ' + bytes(t.tx) + '。' : '') +
+          '在 NAS 上发起新的网络请求，观察收发数字是否增长。分流结果请到「连接」查看。'
+      : s.tunIssue
+        ? '标准版不主动申请网络管理权限。本地 TUN 版还需要系统允许授权并提供 /dev/net/tun。'
+        : '开启 TUN 会改变本机路由和 DNS，请先确认可以从局域网恢复访问。',
+  )
+}
+function filtered() {
+  const f = $('filter').value
+  return events.filter((e) => !f || (f === 'errors' ? e.level !== 'info' : e.category === f))
+}
+function renderEvents() {
+  for (const [id, items] of [
+    ['recent', events.slice(0, 3)],
+    ['events', filtered()],
+  ]) {
+    const list = $(id),
+      frag = document.createDocumentFragment()
+    for (const e of items) {
+      const row = el('div', ''),
+        date = new Date(e.time * 1000)
+      const time = date.toLocaleTimeString('zh-CN', { hour12: false })
+      row.className = 'entry ' + e.level
+      row.append(
+        el(
+          'time',
+          (id === 'events'
+            ? date.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' }) + ' '
+            : '') + time,
+        ),
+        el('b', e.category),
+        el('span', e.message),
+      )
+      frag.append(row)
+    }
+    if (!items.length) frag.append(el('p', '暂无相关事件'))
+    list.replaceChildren(frag)
+  }
+  $('export').disabled = !filtered().length
+}
+$('filter').onchange = renderEvents
+$('export').onclick = () => {
+  const lines = filtered().map(
+    (e) => new Date(e.time * 1000).toISOString() + ' [' + e.level + '] ' + e.category + ' ' + e.message,
+  )
+  const a = el('a', '')
+  a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }))
+  a.download = 'MiProxy-events.txt'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000)
+}
 function showState() {
   const s = state
-  text('health', s.online ? '代理运行中' : '等待恢复')
+  text('health', s.online ? '内核运行中' : '等待恢复')
   $('health').classList.toggle('good', s.online)
-  text('brief', s.online ? '通过飞牛统一网关管理本机代理' : '管理页可用，代理服务尚未就绪')
   const msg = s.problem || s.warning
   $('notice').hidden = !msg
   text('message', msg || '')
   text('hint', s.repair ? '请在设置中重新设置认证，然后导入订阅。' : '')
   text('retry', s.repair ? '恢复设置' : '重试启动')
   $('retry').hidden = s.online
-  text('routeType', modeNames[s.mode] + '模式')
-  text('modeNote', help[s.mode])
-  text('port', '混合端口  ·  ' + s.port)
-  text('tunLabel', s.tunActive ? '虚拟网卡已启用' : s.tun ? '已请求，网卡未就绪' : '未开启')
-  for (const b of document.querySelectorAll('[data-mode]')) {
+  text('port', 'HTTP / SOCKS5 · ' + s.port)
+  text('authStatus', s.auth ? '已启用' : '未启用')
+  many('[data-mode]', (b) => {
     b.classList.toggle('active', s.mode === b.dataset.mode)
+    b.setAttribute('aria-pressed', String(s.mode === b.dataset.mode))
     b.disabled = !s.online
-  }
+    b.title = help[b.dataset.mode]
+  })
   text('provider', sourceName())
-  text('sourceInfo', '当前来源 · ' + sourceName())
+  text('sourceInfo', sourceName())
   text('interval', s.source === 'remote' && s.hours ? '每 ' + s.hours + ' 小时' : '关闭')
   text(
     'updated',
@@ -101,9 +284,10 @@ function showState() {
   )
   $('refresh').hidden = !['remote', 'local'].includes(s.source)
   $('url').placeholder = s.source === 'remote' ? '已保存，留空沿用原地址' : 'https://…'
-  text('capability', (s.root ? 'Root 模式' : '包用户模式') + ' · ' + (s.tunIssue || '设备和网络权限检查通过'))
+  diagnose(s)
   current()
 }
+
 function current() {
   const groups = Object.values(proxies).filter((p) => p.all && p.name !== 'GLOBAL')
   const g = state.mode === 'global' ? proxies.GLOBAL : groups.find((g) => g.type === 'Selector') || groups[0]
@@ -111,13 +295,7 @@ function current() {
   text('current', !state.online ? '代理已停止' : direct ? 'DIRECT' : g?.now || '等待节点')
   text(
     'currentNote',
-    !state.online
-      ? '可在设置中检查并恢复'
-      : direct
-        ? '直连模式'
-        : g
-          ? g.name + ' · 当前选择'
-          : '请添加 Clash 订阅',
+    !state.online ? '可在设置中检查并恢复' : direct ? '直连模式' : g ? g.name : '请添加 Clash 订阅',
   )
 }
 function formState() {
@@ -126,18 +304,14 @@ function formState() {
   $('hours').value = String(s.hours)
   $('url').value = $('file').value = $('user').value = $('password').value = ''
   $('portInput').value = s.port
-  $('tun').checked = !s.repair && s.tun
-  $('tun').disabled = s.repair || (!!s.tunIssue && !s.tun)
+
   $('dns').value = s.dns || ''
+  $('dnsBox').open = !!s.dns
   $('resetAuth').checked = false
   $('resetAuth').parentElement.hidden = !s.auth || s.repair
   text(
     'authState',
-    s.repair
-      ? '重新设置必须同时填写用户名和密码。'
-      : s.auth
-        ? '已启用认证。更换时请同时填写用户名和密码。'
-        : '未启用认证。请勿将代理端口开放到公网。',
+    s.repair ? '重新设置必须同时填写用户名和密码。' : s.auth ? '已启用' : '未启用，请勿开放到公网',
   )
   text('save', s.repair ? '重新设置并启动' : '保存设置')
   sourceType()
@@ -159,8 +333,10 @@ function route() {
   if (!routes.includes(page)) page = 'overview'
   for (const id of routes) $(id).hidden = page !== id
   for (const a of document.querySelectorAll('nav a')) a.classList.toggle('active', a.hash === '#' + page)
+  text('heading', document.querySelector('nav a.active').textContent)
+  window.scrollTo(0, 0)
   if (state) {
-    formState()
+    if (page === 'source' || page === 'settings') formState()
     if (page === 'connections') renderFlows()
     if (page === 'nodes') loadNodes().catch((e) => toast(e.message))
   }
@@ -182,27 +358,41 @@ function traffic(d) {
   last = { now, downloadTotal: d.downloadTotal, uploadTotal: d.uploadTotal }
   flows = d.connections || []
   text('active', flows.length)
-  text('down', bytes(down) + '/s')
-  text('up', bytes(up) + '/s')
+  for (const [key, value] of [
+    ['down', down],
+    ['up', up],
+  ]) {
+    const [num, unit] = bytes(value).split(' ')
+    text(key, num)
+    text(key + 'Unit', unit + '/s')
+  }
   text('total', '累计 ↓ ' + bytes(d.downloadTotal) + '   ↑ ' + bytes(d.uploadTotal))
   samples.push({ now, down, up })
   while (samples[0].now < now - 60000) samples.shift()
   const max = Math.max(1024, ...samples.flatMap((x) => [x.down, x.up]))
   const x = (t) => 620 * (1 - (now - t) / 60000)
-  const points = (k) => samples.map((v) => x(v.now) + ',' + (126 - (v[k] * 116) / max)).join(' ')
+  const points = (k) => samples.map((v) => x(v.now) + ',' + (121 - (v[k] * 114) / max)).join(' ')
   $('dl').setAttribute('points', points('down'))
   $('ul').setAttribute('points', points('up'))
-  $('area').setAttribute('d', 'M' + x(samples[0].now) + ' 126 L' + points('down') + ' L620 126 Z')
+  $('area').setAttribute('d', 'M' + x(samples[0].now) + ' 122 L' + points('down') + ' L620 122 Z')
   if (page === 'connections') renderFlows()
 }
 function renderFlows() {
   const query = $('search').value.toLowerCase()
+  text('flowCount', '活跃连接 · ' + flows.length)
   const list = $('flow')
   list.replaceChildren()
   for (const c of flows) {
     const m = c.metadata
     const title = (m.host || m.destinationIP) + ':' + m.destinationPort
-    const desc = (c.chains || []).join(' · ') + '　↓ ' + bytes(c.download) + '　↑ ' + bytes(c.upload)
+    const desc =
+      (m.type || '') +
+      '  ' +
+      (c.chains || []).join(' · ') +
+      '　↓ ' +
+      bytes(c.download) +
+      '　↑ ' +
+      bytes(c.upload)
     if (!(title + desc).toLowerCase().includes(query)) continue
     const row = el('div', '')
     row.className = 'item'
@@ -216,12 +406,20 @@ function renderFlows() {
 async function loadNodes() {
   proxies = state.online ? (await request('api/proxies')).proxies : {}
   current()
+  renderNodes()
+}
+function renderNodes() {
+  const query = $('nodeSearch').value.trim().toLowerCase()
   const list = $('groups')
   list.replaceChildren()
   const groups = Object.values(proxies).filter((g) => Array.isArray(g.all) && g.all.length)
   groups.sort((a, b) => (b.name === 'GLOBAL') - (a.name === 'GLOBAL'))
   for (const g of groups) {
     if (g.name === 'GLOBAL' && state.mode !== 'global' && groups.length > 1) continue
+    const names = g.all.filter(
+      (name) => !query || g.name.toLowerCase().includes(query) || name.toLowerCase().includes(query),
+    )
+    if (!names.length) continue
     const card = el('article', ''),
       grid = el('div', '')
     card.className = 'card'
@@ -230,7 +428,7 @@ async function loadNodes() {
       el('p', (g.type === 'Selector' ? '手动选择' : '自动策略') + ' · ' + g.all.length + ' 个选项'),
     )
     grid.className = 'nodeGrid'
-    for (const name of g.all) {
+    for (const name of names) {
       const b = el('button', name)
       b.disabled = g.type !== 'Selector'
       b.classList.toggle('active', g.now === name)
@@ -250,16 +448,32 @@ async function loadNodes() {
     card.append(grid)
     list.append(card)
   }
-  if (!list.children.length) list.append(el('p', state.online ? '请先导入订阅' : '请先恢复代理服务'))
+  if (!list.children.length)
+    list.append(el('p', query ? '没有匹配的节点' : state.online ? '请先导入订阅' : '请先恢复代理服务'))
 }
 async function sync(full = false) {
-  state = await request('manage')
+  const latest = await request('manage')
+  if (!full && pending) return
+  if (latest.token !== state?.token) loaded = false
+  state = latest
   showState()
+  if (full || page === 'overview' || page === 'logs') {
+    const items = await request('events')
+    if (full || JSON.stringify(items) !== JSON.stringify(events)) {
+      events = items
+      renderEvents()
+    }
+  }
   if (!state.online) {
     proxies = {}
     flows = []
     last = null
     loaded = false
+    samples.length = 0
+    for (const line of ['ul', 'dl']) $(line).removeAttribute('points')
+    $('area').removeAttribute('d')
+    text('upUnit', '')
+    text('downUnit', '')
     for (const k of ['active', 'down', 'up', 'total', 'version']) text(k, '—')
     if (page === 'connections') renderFlows()
     if (page === 'nodes') await loadNodes()
@@ -293,7 +507,7 @@ async function save(data) {
     body: JSON.stringify(data),
   })
   await sync(true)
-  formState()
+  if (data.action !== 'tun') formState()
   toast(state.online ? '已应用' : '正在尝试启动，请稍候')
 }
 $('subForm').onsubmit = (e) => {
@@ -315,8 +529,7 @@ $('subForm').onsubmit = (e) => {
 $('preferences').onsubmit = (e) => {
   e.preventDefault()
   if (state.repair && !confirm('将使用新认证和普通直连配置启动，旧文件保留在升级备份中。确认继续？')) return
-  if ($('tun').checked && !state.tun && !confirm('开启 TUN 会改变本机网络路由，可能影响远程访问。确认开启？'))
-    return
+
   if ($('resetAuth').checked && !confirm('允许局域网设备免密使用代理？')) return
   perform(() =>
     save({
@@ -326,11 +539,28 @@ $('preferences').onsubmit = (e) => {
       user: $('user').value,
       password: $('password').value,
       clearAuth: $('resetAuth').checked,
-      tun: $('tun').checked,
+      tun: !state.repair && state.tun,
       dns: $('dns').value.trim(),
     }),
   )
 }
+$('nodeSearch').oninput = renderNodes
+$('cancel').onclick = formState
+$('sync').onclick = () =>
+  perform(async () => {
+    await sync(true)
+    toast('已刷新状态')
+  })
+many('[data-tun]', (b) => {
+  b.onclick = () => {
+    if (
+      !state.tun &&
+      !confirm('TUN 会修改 NAS 路由和 DNS，可能影响远程访问。确认可以从局域网恢复访问后再开启。')
+    )
+      return
+    perform(() => save({ action: 'tun', tun: !state.tun }))
+  }
+})
 $('kind').onchange = sourceType
 $('search').oninput = renderFlows
 $('refresh').onclick = () => perform(() => save({ action: 'refresh' }))
@@ -354,6 +584,11 @@ async function poll() {
       if (initial) formState()
     } catch (e) {
       text('health', '连接中断')
+      many('[data-tun]', (b) => (b.disabled = true))
+      setMany('[data-tun-label]', '状态未知')
+      setMany('[data-tun-detail]', '请检查飞牛登录状态和内核服务')
+      $('checkGrid').replaceChildren()
+      text('evidence', '')
       $('health').classList.remove('good')
       $('notice').hidden = false
       text('message', e.message)

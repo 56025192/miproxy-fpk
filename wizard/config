@@ -53,28 +53,7 @@
     "items": [
       {
         "type": "tips",
-        "helpText": "建议先关闭，安装后在 MiProxy 设置中检查网络管理权限和 TUN 设备。开启会改变 NAS 路由和 DNS，请在局域网内操作。"
-      },
-      {
-        "type": "radio",
-        "field": "wizard_tun_enable",
-        "label": "启用 TUN",
-        "initValue": "keep",
-        "defaultValue": "keep",
-        "options": [
-          {
-            "value": "keep",
-            "label": "保持当前设置"
-          },
-          {
-            "value": "false",
-            "label": "关闭"
-          },
-          {
-            "value": "true",
-            "label": "开启"
-          }
-        ]
+        "helpText": "标准版不申请网络管理权限。启动后请在 MiProxy 的「诊断与日志」查看 TUN 状态。开启会改变 NAS 路由和 DNS，请在局域网内操作。"
       }
     ]
   },

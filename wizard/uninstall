@@ -1,25 +1,27 @@
 [
   {
-    "stepTitle": "卸载选项",
+    "stepTitle": "卸载 MiProxy",
     "items": [
       {
         "type": "tips",
-        "helpText": "选择是否删除 MiProxy 的所有数据。删除后将无法恢复。"
+        "helpText": "卸载会停止 MiProxy。删除选项会清理托管的配置及备份、订阅缓存、内核缓存和日志。外部订阅源文件不受影响。"
       },
       {
         "type": "radio",
         "field": "wizard_data_action",
-        "label": "数据处理方式",
+        "label": "应用数据",
+        "initValue": "keep",
         "defaultValue": "keep",
         "options": [
-          {"value": "keep", "label": "保留数据（推荐）— 下次安装可继续使用原有配置"},
-          {"value": "delete", "label": "删除全部数据 — 彻底清除所有应用文件"}
+          {
+            "value": "keep",
+            "label": "保留设置和数据，重装时恢复"
+          },
+          {
+            "value": "delete",
+            "label": "删除上述数据，无法撤销"
+          }
         ]
-      },
-      {
-        "type": "tips",
-        "helpText": "<b>将被删除的目录：</b><br>• target — 应用文件目录<br>• etc — 配置文件目录<br>• var — 运行数据目录<br>• tmp — 临时文件目录<br>• home — 用户数据目录<br>• meta — 元数据目录",
-        "visibleIf": {"field": "wizard_data_action", "value": "delete"}
       }
     ]
   }

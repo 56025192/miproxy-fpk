@@ -1,23 +1,15 @@
 #!/bin/bash
-#
-# MiProxy 升级前回调
-# 功能：平滑停止服务，为升级做准备
-#
-
-set +e
-
-LOG_FILE="${TRIM_PKGVAR}/upgrade_init.log"
-mkdir -p "$(dirname "${LOG_FILE}")"
-
-log_msg() {
-    echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "${LOG_FILE}"
-}
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
-log_msg "upgrade_init: 升级前准备，停止服务..."
-
-bash "${SCRIPT_DIR}/main" stop 2>>"${LOG_FILE}" || true
-
-log_msg "upgrade_init: 服务已停止，准备升级"
-exit 0
+set -eu
+# If fnOS has already stopped the app, let fnOS restore its previous state.
+if [[ -x "${TRIM_APPDEST:?}/server/manager" ]]; then
+    if "$TRIM_APPDEST/server/manager" status; then
+        touch "${TRIM_PKGVAR:?}/run/resume"
+    fi
+    exec "$TRIM_APPDEST/server/manager" stop
+fi
+# On a first upgrade the installed v2.7 package has no manager. Use its own
+# stop command if available. Never run the new main against an old target.
+old_main="$(dirname "$0")/main"
+if [[ -f "$old_main" ]] && grep -q '^stop_process()' "$old_main"; then
+    exec bash "$old_main" stop
+fi

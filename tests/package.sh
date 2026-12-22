@@ -20,6 +20,11 @@ for package in "$@"; do
       *arm64.fpk) arch=aarch64; machine=aarch64; platform=arm ;;
       *) exit 1 ;;
     esac
+    for page in index.html console.js console.css zashboard/index.html metacubexd/index.html; do
+      test -s "target/ui/$page"
+    done
+    grep -q 'gatewaySocket' target/ui/config
+    grep -q '"run-as": "root"' config/privilege
     grep -Eq "^platform *= *$platform *$" manifest
     for exe in target/server/{manager,mihomo}; do file "$exe" | grep -q "$machine"; done
     echo "PASS $arch package layout"

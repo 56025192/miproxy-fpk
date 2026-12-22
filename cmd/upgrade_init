@@ -1,15 +1,7 @@
 #!/bin/bash
 set -eu
-# If fnOS has already stopped the app, let fnOS restore its previous state.
+# 2.7 has no manager. Its remaining workers are checked by the new manager
+# after target replacement, using their own PID files and exact arguments.
 if [[ -x "${TRIM_APPDEST:?}/server/manager" ]]; then
-    if "$TRIM_APPDEST/server/manager" status; then
-        touch "${TRIM_PKGVAR:?}/run/resume"
-    fi
     exec "$TRIM_APPDEST/server/manager" stop
-fi
-# On a first upgrade the installed v2.7 package has no manager. Use its own
-# stop command if available. Never run the new main against an old target.
-old_main="$(dirname "$0")/main"
-if [[ -f "$old_main" ]] && grep -q '^stop_process()' "$old_main"; then
-    exec bash "$old_main" stop
 fi

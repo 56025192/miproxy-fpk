@@ -5,11 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net"
-	"net/http"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -88,18 +85,6 @@ func (a app) start() error {
 	if a.running() {
 		return nil
 	}
-	s, err := a.read()
-	if err != nil {
-		return err
-	}
-	probe, err := net.Listen("tcp", fmt.Sprintf(":%d", s.Port))
-	if err != nil {
-		return fmt.Errorf("代理端口 %d 不可用", s.Port)
-	}
-	probe.Close()
-	if err := a.check(a.config()); err != nil {
-		return err
-	}
 	f, err := os.OpenFile(a.data+"/manager.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
@@ -115,7 +100,7 @@ func (a app) start() error {
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
-	for range 300 {
+	for range 950 {
 		select {
 		case <-done:
 			return errors.New("MiProxy 启动失败，请查看 manager.log 和 info.log")
@@ -163,80 +148,6 @@ func (a app) schedule() {
 	}
 }
 
-func (a app) serve() error {
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, syscall.SIGTERM, os.Interrupt)
-	ln, err := a.listen()
-	if err != nil {
-		return err
-	}
-	defer ln.Close()
-	logFile, err := os.OpenFile(a.data+"/info.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
-	}
-	defer logFile.Close()
-	if err = logFile.Chmod(0600); err != nil {
-		return err
-	}
-	child := exec.Command(a.binary(), "-d", a.data, "-f", a.config())
-	child.Stdout, child.Stderr = logFile, logFile
-	child.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
-	if err = child.Start(); err != nil {
-		return err
-	}
-	exited := make(chan struct{})
-	go func() { child.Wait(); close(exited) }()
-	defer func() {
-		child.Process.Signal(syscall.SIGTERM)
-		select {
-		case <-exited:
-		case <-time.After(8 * time.Second):
-			child.Process.Kill()
-			<-exited
-		}
-		os.Remove(a.coreSocket())
-		os.Remove(a.pid())
-	}()
-	for {
-		select {
-		case <-signals:
-			return nil
-		case <-exited:
-			return errors.New("mihomo 初始化失败")
-		case <-time.After(100 * time.Millisecond):
-			if a.core("GET", "/version", nil) == nil {
-				s, err := a.read()
-				if err != nil {
-					return err
-				}
-				conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", s.Port), time.Second)
-				if err == nil {
-					conn.Close()
-					goto ready
-				}
-			}
-		}
-	}
-ready:
-	server := http.Server{Handler: a.handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second}
-	defer server.Close()
-	failure := make(chan error, 1)
-	go func() { failure <- server.Serve(ln) }()
-	if err = atomicWrite(a.pid(), []byte(fmt.Sprintf("%d %s", os.Getpid(), startTicks(os.Getpid())))); err != nil {
-		return err
-	}
-	go a.schedule()
-	select {
-	case <-signals:
-		return nil
-	case <-exited:
-		return errors.New("mihomo 意外停止")
-	case err := <-failure:
-		return err
-	}
-}
-
 func (a app) run(action string) error {
 	for _, dir := range []string{a.data, a.etc, a.dest} {
 		if !filepath.IsAbs(dir) || filepath.Clean(dir) == "/" {
@@ -257,8 +168,14 @@ func (a app) run(action string) error {
 	}
 	return a.lock(func() error {
 		switch action {
-		case "install", "upgrade":
-			return a.install()
+		case "install":
+			if err := a.install(false); err != nil {
+				return err
+			}
+			os.Remove(a.data + "/run/repair")
+			return nil
+		case "upgrade":
+			return a.upgrade()
 		case "config", "refresh":
 			return a.update(action == "refresh")
 		case "uninstall":

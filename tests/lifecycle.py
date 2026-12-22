@@ -9,6 +9,7 @@ import socket
 import subprocess
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 root = Path(__file__).resolve().parents[1]
@@ -49,12 +50,12 @@ def run(stage):
         p = subprocess.run([root / "cmd" / script, *args], env={**env, **fields}, timeout=90)
         assert p.returncode == code, (script, args, p.returncode, code)
 
-    def request(path, admin="true", code=200, **headers):
+    def request(path, admin="true", code=200, payload=None, method=None, **headers):
         client = http.client.HTTPConnection("localhost", timeout=5)
         client.sock = socket.socket(socket.AF_UNIX)
         client.sock.settimeout(5)
         client.sock.connect(str(app / "app.sock"))
-        client.request("GET", "/app/miproxy/" + path,
+        client.request(method or ("POST" if payload else "GET"), "/app/miproxy/" + path, body=json.dumps(payload) if payload else None,
                        headers={"X-Trim-Userid": "1000", "X-Trim-Isadmin": admin, **headers})
         r = client.getresponse()
         assert r.status == code, (path, r.status, code)
@@ -77,24 +78,44 @@ def run(stage):
         with socket.socket() as busy:
             busy.bind(("127.0.0.1", 7890))
             busy.listen()
-            cmd("main", "start", code=1)
+            cmd("main", "start")
+            health = json.loads(request("manage"))
+            assert not health["online"] and "7890" in health["problem"]
+            cmd("main", "stop")
         cmd("main", "start")
         cmd("main", "start")
         cmd("main", "status")
         request("", "false", 403)
         request("api/version", code=403, Origin="https://other.invalid")
-        assert b"MiProxy" in request("")
+        assert b"MiProxy" in request("") and b"api/proxies" in request("console.js")
+        health = json.loads(request("manage"))
+        assert health["online"] and "Password" not in health
+        csrf = {"X-MiProxy": health["token"]}
+        request("manage", payload={"action":"mode","mode":"global"}, code=403)
+        request("manage", payload={"action": "mode", "mode": "global"},
+                Origin="http://nas.test:5666", Host="localhost", **csrf)
+        request("manage", payload={"action": "mode", "mode": "direct"}, code=403,
+                Origin="http://other.test", **{"Sec-Fetch-Site": "cross-site", **csrf})
+        request("api/configs", payload={"tun": {"enable": True}}, method="PATCH", code=403)
+        assert json.loads(request("manage"))["mode"] == "global"
+        request("api/configs", payload={"mode": "rule"}, method="PATCH", code=204,
+                Origin="http://nas.test:5666", Host="localhost", **csrf)
+        assert json.loads(request("manage"))["mode"] == "rule"
+        if health["tunIssue"]:
+            request("manage", payload={"action":"settings","port":7890,"tun":True}, code=400, **csrf)
+            assert not json.loads(request("manage"))["tun"]
         assert b"zashboard" in request("zashboard/")
         assert b"MetaCubeXD" in request("metacubexd/")
         assert b"/app/miproxy/api" in request("metacubexd/config.js")
         assert json.loads(request("api/version"))["meta"]
         request("api/traffic", code=101, Connection="Upgrade", Upgrade="websocket",
-                **{"Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ=="})
+                **{"Origin":"https://nas.example:5667","Host":"localhost","Sec-Fetch-Site":"same-origin","Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ=="})
         print("PASS install, start/status, gateway, admin checks, WebSocket")
-        cmd("config_callback", wizard_sub_type="remote", wizard_sub_url=url, wizard_refresh_interval="6")
+        request("manage", payload={"action":"source","source":"remote","url":url,"hours":6}, **csrf)
+        assert b"private123" not in request("manage")
         assert "nodeA" in json.loads(request("api/proxies"))["proxies"]
         Subscription.body = fixture.replace(b"nodeA", b"nodeB")
-        cmd("refresh_sub")
+        request("manage", payload={"action":"refresh"}, **csrf)
         assert "nodeB" in json.loads(request("api/proxies"))["proxies"]
         snapshot = [p.read_bytes() for p in (settings, cache, config)]
         for bad in [b"html", b"proxies: [", fixture + b"rules: [BADRULE]\n"]:
@@ -147,6 +168,32 @@ def run(stage):
         assert json.loads(settings.read_text())["Hours"] == 6 and b"nodeA" in config.read_bytes()
         assert (var / "config.yaml.bak").read_text() == "bad: yaml: v2.7"
         print("PASS v2.7 settings migration using cached nodes while remote is unavailable")
+        if not Path("/dev/net/tun").exists():
+            cmd("main", "stop")
+            saved = json.loads(settings.read_text())
+            saved["Tun"] = True
+            settings.write_text(json.dumps(saved))
+            cmd("upgrade_callback")
+            health = json.loads(request("manage"))
+            assert health["online"] and health["warning"] and not health["tun"]
+            assert not health["tunActive"] and b"nodeA" in request("api/proxies")
+            print("PASS saved TUN request falls back to ordinary proxy without TUN device")
+        cmd("main", "stop")
+        settings.write_text("{")
+        cmd("upgrade_callback")
+        health = json.loads(request("manage"))
+        assert health["repair"] and not health["online"]
+        csrf = {"X-MiProxy": health["token"]}
+        reset = dict(action="recover", port=7890, allowReset=True)
+        request("manage", payload=reset, code=400, **csrf)
+        request("manage", payload=dict(reset, user="tester", password="test-pass"), **csrf)
+        for _ in range(50):
+            health = json.loads(request("manage"))
+            if health["online"]:
+                break
+            time.sleep(0.1)
+        assert health["online"] and health["auth"] and not health["repair"]
+        print("PASS repair through gateway with explicit new credentials")
     except Exception:
         for log in var.glob("*.log"):
             print(log.name, log.read_text()[-1500:])

@@ -40,13 +40,15 @@ def test(old, new, version, case):
             subprocess.run([package / "cmd" / script, *args], cwd=stage, env={**env, **fields},
                            timeout=100, check=True)
 
-        def get(path):
+        def request(path, payload=None, token=""):
             client = http.client.HTTPConnection("localhost")
             client.sock = socket.socket(socket.AF_UNIX)
             client.sock.settimeout(5)
             client.sock.connect(str(target / "app.sock"))
-            client.request("GET", "/app/miproxy/" + path,
-                           headers={"X-Trim-Userid": "1000", "X-Trim-Isadmin": "true"})
+            client.request("POST" if payload else "GET", "/app/miproxy/" + path,
+                           body=json.dumps(payload) if payload else None,
+                           headers={"X-Trim-Userid": "1000", "X-Trim-Isadmin": "true",
+                                    "Content-Type": "application/json", "X-MiProxy": token})
             response = client.getresponse()
             assert response.status == 200
             data = json.loads(response.read())
@@ -78,6 +80,13 @@ dns:
                 cmd(old, "main", "start")
             cmd(old, "main", "status")
             reap(var / ("app.pid" if legacy else "run/manager.pid"))
+            if version == "3.1.0":
+                token = request("manage")["token"]
+                request("manage", {"action": "profile-add", "source": "snapshot", "name": "backup",
+                                   "content": source.read_text().replace("home-node", "spare-node")}, token)
+                profiles = request("manage")["profiles"]
+                assert len(profiles) == 2
+                source.unlink()
             previous = config.read_bytes()
             snapshot = var / "before-2.9/config.yaml"
             snapshot.parent.mkdir(exist_ok=True)
@@ -98,18 +107,23 @@ dns:
             cmd(new, "upgrade_callback")
             cmd(new, "main", "status")
             reap(var / "run/manager.pid")
-            state = get("manage")
+            state = request("manage")
             assert state["online"] and state["auth"] and not state["repair"], state["problem"]
             assert state["port"] == 7890 and not state["tun"]
             if legacy:
                 assert state["dns"] == "127.0.0.1:20597"
             assert state["source"] == ("snapshot" if case == "empty-settings" else "local")
-            assert len(state["profiles"]) == 1 and state["profiles"][0]["id"] == state["activeID"]
+            assert state["profiles"][0]["id"] == state["activeID"]
+            if version == "3.1.0":
+                assert [p["id"] for p in state["profiles"]] == [p["id"] for p in profiles]
+                assert b"spare-node" in (var / "sources" / (profiles[1]["id"] + ".yaml")).read_bytes()
+            else:
+                assert len(state["profiles"]) == 1
             assert (var / "sources" / (state["activeID"] + ".yaml")).read_bytes() == (var / "proxy_providers/subscription.yaml").read_bytes()
-            assert "home-node" in get("api/proxies")["proxies"]
+            assert "home-node" in request("api/proxies")["proxies"]
             assert "tester:" + password in config.read_text()
             assert snapshot.read_bytes() == b"previous snapshot"
-            assert (var / "before-3.1.0/config.yaml").read_bytes() == previous
+            assert (var / "before-3.1.1/config.yaml").read_bytes() == previous
             with socket.socket() as sock:
                 assert sock.connect_ex(("127.0.0.1", 9090)) != 0
             print("PASS", version, case, "upgrade, auto-start, gateway, nodes, authentication and backup")
@@ -128,6 +142,7 @@ if __name__ == "__main__":
     parser.add_argument("v27", nargs="?")
     parser.add_argument("--from-29", type=Path)
     parser.add_argument("--from-301", type=Path)
+    parser.add_argument("--from-310", type=Path)
     parser.add_argument("v28", nargs="?")
     parser.add_argument("v29", nargs="?")
     args = parser.parse_args()
@@ -136,6 +151,10 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="pkg-") as temp:
         old, new = Path(temp) / "old", Path(temp) / "new"
         unpack(args.current, new)
+        if args.from_310:
+            unpack(args.from_310, old)
+            test(old, new, "3.1.0", "normal")
+            raise SystemExit
         if args.from_301:
             unpack(args.from_301, old)
             test(old, new, "3.0.1", "normal")

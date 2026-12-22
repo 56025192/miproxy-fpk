@@ -5,9 +5,9 @@
 # - os_max_version: 空值表示暂无明确兼容上限；填写具体版本表示最高兼容版本
 
 appname               = miproxy
-version               = 3.1.0
+version               = 3.1.1
 display_name          = MiProxy
-desc                  = 基于 mihomo 的飞牛 NAS 代理应用，支持飞牛统一网关、内置管理面板、Clash 订阅和网络诊断。
+desc                  = 基于 mihomo 的飞牛 NAS 代理应用，支持飞牛统一网关、内置管理面板、多格式订阅和网络诊断。
 platform              = all
 source                = thirdparty
 os_min_version        = 1.1.0
@@ -22,4 +22,4 @@ startup               = true
 checkport             = false
 desktop_uidir         = ui
 desktop_applaunchname = miproxy.dashboard
-changelog             = v3.1.0 支持保存多个订阅、独立缓存、快速切换、单独刷新和旧版单订阅迁移。
+changelog             = v3.1.1 新增订阅自动转换，支持通用 Base64、节点链接、常见 JSON 和粘贴导入。

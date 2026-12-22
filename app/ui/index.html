@@ -28,7 +28,7 @@
       </div>
       <footer>
         <i data-icon="chip"></i>
-        <div>MiProxy 3.1.0<small id="version">mihomo</small></div>
+        <div>MiProxy 3.1.1<small id="version">mihomo</small></div>
       </footer>
     </aside>
     <main>
@@ -263,7 +263,8 @@
             <label id="kindLabel"
               >订阅来源<select id="kind">
                 <option value="remote">远程订阅</option>
-                <option value="snapshot">上传 YAML 文件</option>
+                <option value="snapshot">上传订阅文件</option>
+                <option value="paste">粘贴节点或订阅内容</option>
               </select></label
             >
             <div id="remote" class="stack">
@@ -280,7 +281,18 @@
                 </select></label
               >
             </div>
-            <label id="upload" hidden>本地文件<input type="file" id="file" accept=".yaml,.yml,.txt" /></label>
+            <label id="upload" hidden
+              >本地文件<input type="file" id="file" accept=".yaml,.yml,.txt,.json,.conf,.b64"
+            /></label>
+            <label id="pasteLabel" hidden
+              >订阅内容<textarea
+                id="pasteContent"
+                autocomplete="off"
+                spellcheck="false"
+                rows="5"
+                placeholder="每行一个节点链接，或粘贴完整的 Base64、YAML、JSON 内容"
+              ></textarea>
+            </label>
             <label class="check" id="activateLabel"
               ><input type="checkbox" id="activateSource" />保存后立即切换到这个订阅</label
             >

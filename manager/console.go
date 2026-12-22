@@ -159,7 +159,7 @@ func (a app) change(in action) (result error) {
 			s.Hours = 0
 		case "remote":
 			if strings.TrimSpace(in.URL) != "" {
-				s.URL = strings.TrimSpace(in.URL)
+				s.URL = subscriptionURL(strings.TrimSpace(in.URL))
 			}
 			s.Type = "remote"
 			s.Path = ""

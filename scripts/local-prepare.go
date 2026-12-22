@@ -116,6 +116,7 @@ func migrate(uid, gid int) {
 		"proxy_providers": cache,
 		"sources":         "",
 		"before-3.1.0":    settings + " " + config + " " + cache,
+		"before-3.1.1":    settings + " " + config + " " + cache,
 		"before-3.0.1":    settings + " " + config + " " + cache,
 		"before-2.9":      settings + " " + config + " " + cache,
 		"target":          "mihomo",

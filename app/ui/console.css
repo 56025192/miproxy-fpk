@@ -53,6 +53,7 @@ p {
 button,
 a,
 input,
+textarea,
 select {
   font: inherit;
   color: inherit;
@@ -647,6 +648,7 @@ form {
   min-width: 130px;
 }
 input,
+textarea,
 select {
   border-radius: 9px;
   min-width: 0;
@@ -655,6 +657,12 @@ select {
   background: var(--bg);
   font-weight: 400;
 }
+textarea {
+  resize: vertical;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+textarea::placeholder,
 input::placeholder {
   color: var(--muted);
 }

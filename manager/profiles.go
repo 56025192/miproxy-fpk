@@ -19,6 +19,7 @@ import (
 // configuration. Only source-specific fields belong in a saved profile.
 type profile struct {
 	ID, Name, Type, URL, Path string
+	Conversion                string `json:",omitempty"`
 	Hours                     int
 	Updated                   int64
 }
@@ -96,7 +97,7 @@ func (s settings) publicProfiles() []object {
 		if u, e := url.Parse(p.URL); e == nil {
 			host = u.Hostname()
 		}
-		out = append(out, object{"id": p.ID, "name": p.Name, "type": p.Type, "host": host, "hours": p.Hours, "updated": p.Updated})
+		out = append(out, object{"id": p.ID, "name": p.Name, "type": p.Type, "host": host, "hours": p.Hours, "updated": p.Updated, "conversion": p.Conversion})
 	}
 	return out
 }
@@ -115,6 +116,13 @@ func (a app) checkCandidate(cfg []byte) error {
 func (a app) saveProfile(s settings, p profile, raw []byte) error {
 	if err := s.checkProfiles(); err != nil {
 		return err
+	}
+	raw, report, err := normalizeSubscription(raw)
+	if err != nil {
+		return err
+	}
+	if raw != nil {
+		s.Profiles[s.index(p.ID)].Conversion = report
 	}
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
@@ -142,6 +150,9 @@ func (a app) saveProfile(s settings, p profile, raw []byte) error {
 	}
 	if err = atomicWrite(a.settings(), data); err != nil {
 		return errors.Join(err, writeFiles([]change{{path, previous}}))
+	}
+	if report != "" {
+		a.event("info", "订阅", "本地转换完成 · "+report)
 	}
 	return nil
 }
@@ -187,8 +198,14 @@ func (a app) changeProfile(s settings, in action) error {
 	case "profile-add", "profile-edit", "profile-refresh":
 		add := in.Action == "profile-add"
 		if add {
+			if in.Source == "remote" {
+				link := strings.TrimSpace(in.URL)
+				if scheme := nodeScheme(link); scheme != "" && scheme != "http" && scheme != "https" {
+					in.Source, in.Content = "snapshot", link
+				}
+			}
 			if in.Source != "remote" && in.Source != "snapshot" {
-				return errors.New("请选择远程订阅或上传 YAML")
+				return errors.New("请选择远程订阅、上传文件或粘贴内容")
 			}
 			p = profile{ID: rand.Text(), Type: in.Source}
 		}
@@ -207,7 +224,7 @@ func (a app) changeProfile(s settings, in action) error {
 			if p.Type == "remote" {
 				p.Hours = in.Hours
 				if link := strings.TrimSpace(in.URL); link != "" {
-					p.URL = link
+					p.URL = subscriptionURL(link)
 					refresh = true
 				}
 			}
@@ -220,7 +237,7 @@ func (a app) changeProfile(s settings, in action) error {
 		switch {
 		case p.Type == "snapshot":
 			if refresh {
-				return errors.New("请上传新文件来更新快照")
+				return errors.New("请上传文件或粘贴内容来更新快照")
 			}
 			if add || in.Content != "" {
 				raw = []byte(in.Content)
@@ -264,7 +281,7 @@ func (a app) changeProfile(s settings, in action) error {
 
 // The canonical cache and the profile copy participate in the same rollback
 // as settings and config. Switching does not change the last download time.
-func (a app) syncProfileCache(s *settings, raw []byte) (*change, error) {
+func (a app) syncProfileCache(s *settings, raw []byte, report string) (*change, error) {
 	s.syncProfile()
 	if err := s.checkProfiles(); err != nil {
 		return nil, err
@@ -277,6 +294,9 @@ func (a app) syncProfileCache(s *settings, raw []byte) (*change, error) {
 	old, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err
+	}
+	if report != "" || !bytes.Equal(old, raw) {
+		s.Profiles[i].Conversion = report
 	}
 	if bytes.Equal(old, raw) {
 		return nil, nil

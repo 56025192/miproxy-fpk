@@ -48,7 +48,7 @@ ln -s /vol1/target target
 /new/cmd/main status
 test "$(stat -c %u etc/settings.json)" = 1005
 test "$(stat -c %u var/config.yaml)" = 1005
-cmp /tmp/previous var/before-3.1.0/config.yaml
+cmp /tmp/previous var/before-3.1.1/config.yaml
 grep -qx old var/before-2.9/config.yaml
 getfacl -cn /dev/net/tun | grep -qx 'user:1005:rw-'
 getcap target/server/mihomo
@@ -70,7 +70,7 @@ echo 'PASS root migration, separate backup, gateway access and automatic TUN rec
 token=$(api manage | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
 # A live subscription switch must preserve TUN and proxy authentication.
 for node in first second; do
-    payload=$(printf '{"action":"profile-add","name":"%s","source":"snapshot","content":"proxies: [{name: %s, type: http, server: 127.0.0.1, port: 12345}]"}' "$node" "$node")
+    payload=$(printf '{"action":"profile-add","name":"%s","source":"snapshot","content":"http://127.0.0.1:12345#%s"}' "$node" "$node")
     api manage -H "X-MiProxy: $token" -d "$payload" | grep -q '"ok":true'
 done
 api api/proxies | grep -q '"first"'
@@ -80,7 +80,7 @@ api manage -H "X-MiProxy: $token" -d "{\"action\":\"profile-switch\",\"id\":\"$n
 api api/proxies | grep -q '"second"'
 api manage | grep -q '"tunActive":true'
 api manage | grep -q '"auth":true'
-echo 'PASS live subscription switch with TUN and authentication'
+echo 'PASS converted subscription switch with TUN and authentication'
 for v in false true; do
     api manage -H "X-MiProxy: $token" -d "{\"action\":\"tun\",\"tun\":$v}" | grep -q '"ok":true'
     api manage | grep -q "\"tunActive\":$v"
@@ -101,7 +101,7 @@ unset TRIM_UID TRIM_GID
 api manage | grep -q '"tunActive":true'
 wizard_data_action=delete /new/cmd/uninstall_init
 test ! -e /run/miproxy-tun.acl
-test ! -e var/before-3.1.0/config.yaml
+test ! -e var/before-3.1.1/config.yaml
 test ! -e etc/settings.json
 test "$(stat -c %a /dev/net/tun)" = 600
 test ! -e "var/sources/$new_id.yaml"

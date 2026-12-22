@@ -20,7 +20,7 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 cp -R cmd config wizard manifest ICON*.PNG "$stage/"
 mkdir -p "$stage/app/server"
-cp -R app/data "$stage/app/"
+cp -R app/data app/MIHOMO-LICENSE "$stage/app/"
 mkdir "$stage/app/ui"
 cp -R app/ui/{images,config,index.html,console.css,console.js,zashboard,metacubexd} "$stage/app/ui/"
 sed -i "s|>MiProxy [0-9.]*<|>MiProxy $version<|" "$stage/app/ui/index.html"

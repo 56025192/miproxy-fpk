@@ -126,7 +126,11 @@ func (a app) start() error {
 }
 
 func (a app) schedule() {
-	var last settings
+	type scheduleKey struct {
+		ID, URL string
+		Hours   int
+	}
+	var last scheduleKey
 	var next time.Time
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
@@ -136,20 +140,30 @@ func (a app) schedule() {
 			next = time.Time{}
 			continue
 		}
-		if s != last || next.IsZero() {
-			last = s
+		key := scheduleKey{s.ActiveID, s.URL, s.Hours}
+		if key != last || next.IsZero() {
+			last = key
 			next = time.Now().Add(time.Duration(s.Hours) * time.Hour)
 		}
 		if time.Now().Before(next) {
 			continue
 		}
+		skipped := false
 		err = a.lock(func() error {
 			current, e := a.read()
-			if e != nil || current != s {
+			if e != nil {
 				return e
+			}
+			if current.Type != "remote" || (scheduleKey{current.ActiveID, current.URL, current.Hours}) != key {
+				skipped = true
+				return nil
 			}
 			return a.update(true)
 		})
+		if skipped {
+			next = time.Time{}
+			continue
+		}
 		if err != nil {
 			log.Println("订阅刷新失败", err)
 			a.event("warn", "订阅", "自动刷新失败，请检查订阅和网络")

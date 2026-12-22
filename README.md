@@ -1,6 +1,6 @@
 <div align="center">
   <img src="ICON_256.PNG" width="88" alt="MiProxy">
-  <h1>MiProxy 3.0.1</h1>
+  <h1>MiProxy 3.1.0 · 测试版</h1>
   飞牛 fnOS 上的 mihomo 管理应用<br>
   开发者 陈先生　·　QQ 56025192　·　<a href="https://gx3.cn">官网 gx3.cn</a>
 </div>
@@ -9,7 +9,18 @@ MiProxy 为 NAS 和局域网设备提供 HTTP / SOCKS5 代理。通过飞牛管�
 
 [查看 3.0.1 发布说明](https://github.com/56025192/miproxy-fpk/releases/tag/v3.0.1) · [升级注意事项](#升级注意事项) · [怎样判断 TUN 生效](#怎样判断-tun-生效) · [数据和排障](#数据和排障)
 
-## 下载安装包
+## 添加和切换订阅
+
+> 本分支的 3.1.0 新增多订阅管理。下方已发布的 3.0.1 安装包仅支持单订阅。
+
+1. 打开「订阅 → 添加订阅」，填写名称并输入远程订阅地址，或上传一份 Clash YAML 文件。首次添加会自动启用。之后添加默认只保存，勾选「保存后立即切换到这个订阅」即可直接使用。
+2. 在「概览 → 快捷管理」选择要使用的订阅，也可以点击订阅列表中的「切换」。同一时间只使用一份配置。切换会同步更换节点、策略组和分流规则，保留代理端口、认证、模式与 TUN 设置。
+3. 每个订阅都有独立的 YAML 缓存。切换前会校验缓存，不必重新下载订阅文件。节点可用性和外部 provider 仍取决于网络。只有当前远程订阅会定时刷新，备用订阅也可以手动刷新。校验失败时保留原配置，热重载失败时尝试回滚。
+4. 点击「编辑」可改名、修改刷新周期、更换远程地址或上传新快照。留空地址或未选择新文件会沿用原值。要删除正在使用的订阅，请先切换或停用。停用会保留列表，恢复默认直连配置。删除不会改动 NAS 上的源文件，历史备份仍可能含有旧凭据。
+
+从 3.0.1 升级到本分支的测试包时，请先备份并停止应用，再通过飞牛应用中心安装同架构、同版本类型的 FPK。原有远程订阅、NAS 文件或快照会自动成为列表中的当前订阅，无需重新填写地址。
+
+## 已发布版本 3.0.1 下载
 
 **从 2.9.0 等使用 root 的旧版升级，请选本地 TUN 版。** 即使暂时不用 TUN，该版本也能在更新时移交旧文件的权限。全新安装且只需普通代理，建议选标准版。
 
@@ -78,7 +89,7 @@ MiProxy 为 NAS 和局域网设备提供 HTTP / SOCKS5 代理。通过飞牛管�
 ## 配置迁移与卸载
 
 - 首次安装复制离线 GEO 数据并使用 `mihomo -t` 校验配置。管理服务和内核分别报告状态。飞牛显示运行中代表管理服务已启动，代理状态以管理页为准。
-- 升级时检查旧进程身份，在 `var/before-3.0.1/` 中保存首次升级到本版之前的配置、设置和订阅缓存，原有 `var/before-2.9/` 备份保留。兼容 2.7 的 `settings.conf` 和 2.8、2.9 的 `settings.json`。默认升级后启动，可在向导中选择暂不主动启动。
+- 升级时检查旧进程身份，在 `var/before-3.1.0/` 中保存首次升级到本版之前的配置、设置和当前订阅缓存，保留以前版本的备份。兼容 2.7 的 `settings.conf` 和 2.8、2.9 的 `settings.json`。默认升级后启动，可在向导中选择暂不主动启动。
 - 优先使用缓存。缓存损坏时尝试重新获取或从上次配置恢复。旧设置不可读且无法安全迁移时，只启动管理页。在「设置」确认新认证后可恢复直连，再导入订阅。请保留升级前的独立备份。
 - 配置更新先校验，随后逐个原子替换文件，热重载失败时尝试恢复原文件和内核配置。断电时多个文件之间无法保证同时提交。订阅不能覆盖管理接口、额外监听器、认证、DNS 监听端口或 TUN。
 - 卸载默认保留数据，重装优先使用保留的设置。选择删除时会清理托管的设置、备份、订阅缓存、内核缓存、GEO 文件和日志，保留外部订阅源和未知文件。应用包由 fnOS 清理。
@@ -89,7 +100,8 @@ MiProxy 为 NAS 和局域网设备提供 HTTP / SOCKS5 代理。通过飞牛管�
 
 | 文件 | 用途 |
 | --- | --- |
-| `etc/settings.json` | 当前设置 |
+| `etc/settings.json` | 当前设置、订阅列表、地址和启用状态 |
+| `var/sources/*.yaml` | 各订阅独立缓存，备份或恢复时请与设置文件一起保留 |
 | `var/config.yaml` | 内核运行配置 |
 | `var/proxy_providers/subscription.yaml` | 上次成功应用的订阅 |
 | `*.bak` | 对应文件最近一次替换前的内容，旧版设置另存为 `settings.conf.bak` |
@@ -115,15 +127,16 @@ scripts/build.sh x86_64
 scripts/build.sh arm64
 EDITION=tun scripts/build.sh x86_64
 EDITION=tun scripts/build.sh arm64
-tests/package.sh dist/*3.0.1*.fpk
+tests/package.sh dist/*3.1.0*.fpk
 ```
 
-必须使用构建脚本准备架构对应的内核和管理程序。输出在 `dist/`。提供 `FNPACK_KEY` 和 `FNPACK_CERT` 的绝对路径可使用开发者证书签名，缺省生成未签名本地调试包。GitHub Actions 在 PR、main、refactor 和 fix 分支推送以及手动构建时运行测试。四个安装包分开上传，并附 SHA-256。仅 v 开头的版本标签或手动选择才创建草稿发布。
+必须使用构建脚本准备架构对应的内核和管理程序。输出在 `dist/`。提供 `FNPACK_KEY` 和 `FNPACK_CERT` 的绝对路径可使用开发者证书签名，缺省生成未签名本地调试包。GitHub Actions 在 PR、main、feature、refactor 和 fix 分支推送以及手动构建时运行测试。四个安装包分开上传，并附 SHA-256。仅 v 开头的版本标签或手动选择才创建草稿发布。
 
 在隔离的 x86_64 Linux 测试机上，可用 Python 3.12+、旧版安装脚本所需的 PyYAML 和可信的历史 FPK 测试覆盖升级。测试会实际运行旧包并短暂监听 7890、9090 和 20597，2.8.0 和 2.9.0 两个参数可按顺序追加。
 
 ```bash
-python3 tests/upgrade.py dist/miproxy-3.0.1-tun-x86_64.fpk /path/to/2.7.0.fpk /path/to/2.8.0.fpk /path/to/2.9.0.fpk
+python3 tests/upgrade.py dist/miproxy-3.1.0-tun-x86_64.fpk --from-301 /path/to/3.0.1-tun.fpk
+python3 tests/upgrade.py dist/miproxy-3.1.0-tun-x86_64.fpk /path/to/2.7.0.fpk /path/to/2.8.0.fpk /path/to/2.9.0.fpk
 ```
 
 真机验收应覆盖管理员和普通用户访问、HTTPS 和 WebSocket、重启自动恢复、v2.7 升级、保留数据重装、删除数据卸载、TUN 开关及两种 CPU 架构。自动化测试使用临时目录、真实 mihomo 和模拟飞牛环境，在普通用户身份下运行，不执行系统提权、不改变主机路由。需在真机确认 root 文件移交、降权、授权和实际接管流量。
@@ -135,10 +148,15 @@ python3 tests/upgrade.py dist/miproxy-3.0.1-tun-x86_64.fpk /path/to/2.7.0.fpk /p
 在 GitHub Actions 的 Build FPK 中手动运行可勾选虚拟机测试。推送版本标签时自动执行。普通分支构建仅执行常规升级测试。自行测试时，在安装了构建工作流中所列 QEMU、Debian cloud 内核及工具的 Debian 13 x86_64 环境运行以下命令。仅使用可信安装包。不要在 NAS 上直接运行客体 init 脚本。
 
 ```bash
-tests/tun-vm.sh dist/miproxy-2.9.0-x86_64.fpk dist/miproxy-3.0.1-tun-x86_64.fpk
+tests/tun-vm.sh dist/miproxy-2.9.0-x86_64.fpk dist/miproxy-3.1.0-tun-x86_64.fpk
 ```
 
 ## 更新日志
+
+### v3.1.0（测试版）
+
+- 新增多个独立订阅、概览快捷切换和单独刷新，支持原有单订阅迁移及重启恢复。
+- 在管理页中只显示订阅名称、类型、主机名、刷新周期与缓存更新时间。订阅 URL 和文件正文不会随订阅列表返回。
 
 ### v3.0.1
 

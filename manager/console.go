@@ -17,7 +17,8 @@ type action struct {
 	Action, URL, User, Password, Source, Mode string
 	Hours, Port                               int
 	Tun, ClearAuth, AllowReset                bool
-	Content                                   string
+	Content, ID, Name                         string
+	Activate                                  bool
 	DNS                                       string
 }
 
@@ -50,7 +51,7 @@ func (a app) console(token string) http.HandlerFunc {
 				"token": token, "online": online, "problem": string(issue), "repair": repair == nil || err != nil,
 				"tunStatus": t, "tunActive": online && t.active(), "tunIssue": t.issue(), "warning": string(warning), "root": os.Geteuid() == 0,
 				"mode": s.Mode, "tun": s.Tun, "port": s.Port, "auth": s.User != "", "dns": s.DNSListen,
-				"source": s.Type, "host": host, "hours": s.Hours, "updated": last.Unix(),
+				"activeID": s.ActiveID, "profiles": s.publicProfiles(), "source": s.Type, "host": host, "hours": s.Hours, "updated": last.Unix(),
 			})
 		case "POST":
 			if r.Header.Get("X-MiProxy") != token {
@@ -79,13 +80,18 @@ func (a app) console(token string) http.HandlerFunc {
 
 func (a app) change(in action) (result error) {
 	defer func() {
-		label := map[string]string{"retry": "重试启动", "refresh": "刷新订阅", "source": "更新订阅", "mode": "切换模式", "settings": "保存设置", "recover": "恢复配置", "tun": "关闭 TUN"}[in.Action]
+		label := map[string]string{
+			"profile-add": "添加订阅", "profile-edit": "编辑订阅", "profile-refresh": "刷新订阅", "profile-delete": "删除订阅",
+			"profile-switch": "切换订阅", "profile-pause": "停用订阅",
+			"retry": "重试启动", "refresh": "刷新订阅", "source": "更新订阅",
+			"mode": "切换模式", "settings": "保存设置", "recover": "恢复配置", "tun": "关闭 TUN",
+		}[in.Action]
 		if label == "" {
 			return
 		}
 		category := "设置"
 		switch in.Action {
-		case "source", "refresh":
+		case "source", "refresh", "profile-add", "profile-edit", "profile-delete", "profile-refresh", "profile-switch", "profile-pause":
 			category = "订阅"
 		case "tun":
 			category = "TUN"
@@ -131,6 +137,9 @@ func (a app) change(in action) (result error) {
 		}
 	} else if in.Action == "recover" {
 		return errors.New("配置已恢复，请刷新页面")
+	}
+	if strings.HasPrefix(in.Action, "profile-") {
+		return a.changeProfile(s, in)
 	}
 	var raw []byte
 	oldPort := s.Port

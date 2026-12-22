@@ -104,10 +104,12 @@ dns:
             if legacy:
                 assert state["dns"] == "127.0.0.1:20597"
             assert state["source"] == ("snapshot" if case == "empty-settings" else "local")
+            assert len(state["profiles"]) == 1 and state["profiles"][0]["id"] == state["activeID"]
+            assert (var / "sources" / (state["activeID"] + ".yaml")).read_bytes() == (var / "proxy_providers/subscription.yaml").read_bytes()
             assert "home-node" in get("api/proxies")["proxies"]
             assert "tester:" + password in config.read_text()
             assert snapshot.read_bytes() == b"previous snapshot"
-            assert (var / "before-3.0.1/config.yaml").read_bytes() == previous
+            assert (var / "before-3.1.0/config.yaml").read_bytes() == previous
             with socket.socket() as sock:
                 assert sock.connect_ex(("127.0.0.1", 9090)) != 0
             print("PASS", version, case, "upgrade, auto-start, gateway, nodes, authentication and backup")
@@ -125,6 +127,7 @@ if __name__ == "__main__":
     parser.add_argument("current")
     parser.add_argument("v27", nargs="?")
     parser.add_argument("--from-29", type=Path)
+    parser.add_argument("--from-301", type=Path)
     parser.add_argument("v28", nargs="?")
     parser.add_argument("v29", nargs="?")
     args = parser.parse_args()
@@ -133,6 +136,10 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="pkg-") as temp:
         old, new = Path(temp) / "old", Path(temp) / "new"
         unpack(args.current, new)
+        if args.from_301:
+            unpack(args.from_301, old)
+            test(old, new, "3.0.1", "normal")
+            raise SystemExit
         if args.from_29:
             unpack(args.from_29, old)
             test(old, new, "2.9.0", "normal")

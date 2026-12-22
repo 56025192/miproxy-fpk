@@ -24,6 +24,8 @@ type settings struct {
 	Hours           int
 	Mode            string
 	DNSListen       string
+	ActiveID        string
+	Profiles        []profile
 }
 
 // v2.7's settings writer sometimes appended several keys to the same line.

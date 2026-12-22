@@ -146,6 +146,67 @@ def run(stage):
         finally:
             detached.rename(sock)
         assert b"nodeB" in request("api/proxies")
+        def manage():
+            return json.loads(request("manage"))
+
+        def profile(action, code=200, **fields):
+            request("manage", payload=dict(action="profile-" + action, **fields), code=code, **csrf)
+
+        original = manage()["activeID"]
+        assert original and manage()["profiles"][0]["id"] == original
+        profile("edit", id=original, name="家用", hours=6)
+        profile("add", source="remote", name="备用", url=url+"&second=private456", hours=1)
+        backup = manage()["profiles"][1]["id"]
+        assert manage()["activeID"] == original and b"nodeB" in request("api/proxies")
+        profile("add", 400, source="snapshot", name="备用", content=fixture.decode())
+        profile("add", 400, source="snapshot", name="坏配置", content="proxies: [")
+        profile("switch", 400, id="../../settings.json")
+        profile("delete", 400, id=original)
+        assert len(manage()["profiles"]) == 2
+        # Refresh a non-active source without changing the running core.
+        profile("refresh", id=backup)
+        assert cache.read_bytes() == fixture.replace(b"nodeA", b"nodeB")
+        assert b"nodeB" in request("api/proxies")
+        Subscription.body = b"not a subscription"
+        profile("refresh", 400, id=backup)
+        profile("edit", 400, id=backup, name="改名失败", url=url+"&invalid", hours=12)
+        assert manage()["profiles"][1]["name"] == "备用"
+        profile("switch", id=backup)
+        assert manage()["hours"] == 1 and b"nodeA" in request("api/proxies")
+        assert manage()["auth"] and manage()["port"] == 7890
+        profile("add", name="离线", source="snapshot", activate=True,
+                content=fixture.decode().replace("nodeA", "nodeC"))
+        upload = manage()["activeID"]
+        assert b"nodeC" in request("api/proxies") and manage()["hours"] == 0
+        profile("edit", id=upload, name="本地")
+        profile("edit", 400, id=upload, name="本地", content="invalid")
+        assert b"nodeC" in request("api/proxies")
+        profile("pause", id=upload)
+        assert manage()["source"] == "none" and len(manage()["profiles"]) == 3
+        profile("switch", id=upload)
+        assert b"nodeC" in request("api/proxies")
+        cmd("main", "restart")
+        csrf = {"X-MiProxy": manage()["token"]}
+        assert manage()["activeID"] == upload and b"nodeC" in request("api/proxies")
+        assert b"private456" not in request("manage") + request("events")
+        assert b"nodeC" not in request("manage")
+        # Simulate a reload error, then validate the disk and running state.
+        prior = [p.read_bytes() for p in (settings, cache, config)]
+        sock.rename(detached)
+        try:
+            profile("switch", 400, id=original)
+        finally:
+            detached.rename(sock)
+        assert prior == [p.read_bytes() for p in (settings, cache, config)]
+        assert manage()["activeID"] == upload and b"nodeC" in request("api/proxies")
+        profile("switch", id=original)
+        assert manage()["hours"] == 6 and b"nodeB" in request("api/proxies")
+        profile("delete", id=backup)
+        assert not (var / "sources" / (backup + ".yaml")).exists()
+        assert all(p.stat().st_mode & 0o777 == 0o600 for p in (var / "sources").glob("*.yaml"))
+        profile("switch", 400, id=backup)
+        snapshot = [p.read_bytes() for p in (settings, cache, config)]
+        print("PASS multiple subscriptions, cached switching, invalid updates, rollback, privacy and restart")
         Subscription.body = b"invalid"
         assert "private123" not in (var / "manager.log").read_text()
         print("PASS live subscription update and invalid input preservation")
@@ -161,6 +222,7 @@ def run(stage):
         cmd("install_callback", wizard_sub_type="none")
         assert snapshot == [p.read_bytes() for p in (settings, cache, config)]
         cmd("main", "start")
+        assert len(manage()["profiles"]) == 2 and manage()["activeID"] == original
         cmd("main", "restart")
         local = stage / "local.yaml"
         local.write_bytes(fixture)
@@ -172,6 +234,7 @@ def run(stage):
         sentinel.write_text("untouched")
         cmd("uninstall_init", wizard_data_action="delete")
         assert not (var / "run/events.json").exists() and not (var / "run/events.lock").exists()
+        assert not list((var / "sources").glob("*.yaml"))
         assert sentinel.exists() and local.exists() and not settings.exists() and not config.exists()
         print("PASS upgrade, keep/reinstall, local file, disabled subscription and purge")
         (etc / "settings.conf").write_text("wizard_http_port=7890; wizard_api_port=9090; wizard_tun_enable=false\n"

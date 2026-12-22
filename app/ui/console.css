@@ -714,10 +714,6 @@ details p,
 #extra a {
   display: flex;
 }
-#refresh {
-  margin-top: 12px;
-  width: 100%;
-}
 .nodeGrid {
   display: grid;
   gap: 12px;
@@ -1086,5 +1082,98 @@ details p,
   }
   #nodes .tools select {
     flex: 1;
+  }
+}
+#quickSource {
+  width: 104px;
+  padding: 5px 7px;
+  color: var(--blue);
+  background: var(--soft);
+  border: 0;
+  font-size: 13px;
+}
+.quick {
+  grid-template-columns: minmax(0, 1fr);
+}
+#profileDialog {
+  width: min(464px, calc(100% - 32px));
+  padding: 0;
+  border: none;
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 18px;
+  box-shadow: 0 24px 100px #08163d33;
+}
+#profileDialog::backdrop {
+  background: #0b183e66;
+}
+#subForm {
+  border: 0;
+}
+#sourceError,
+.removeProfile {
+  color: var(--bad);
+}
+#subscriptionHint {
+  margin: 14px 0 4px;
+}
+#profileList {
+  display: grid;
+  gap: 12px;
+}
+#profileList:not(:empty) {
+  margin-top: 20px;
+}
+.profileRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.profileRow.selected {
+  background: color-mix(in srgb, var(--soft) 60%, var(--panel));
+  border-color: color-mix(in srgb, var(--blue) 36%, var(--panel));
+}
+.profileRow h3 {
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-bottom: 6px;
+}
+.profileRow h3 span {
+  font-size: 12px;
+  font-weight: 550;
+  padding: 3px 9px;
+  color: var(--blue);
+  background: var(--panel);
+  border-radius: 16px;
+}
+.profileActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.profileActions button {
+  padding: 7px 14px;
+  font-size: 13px;
+}
+@media (max-width: 580px) {
+  .profileRow {
+    padding: 14px;
+  }
+  .profileActions {
+    width: 100%;
+    gap: 6px;
+  }
+  .profileActions button {
+    flex: 1;
+    padding: 7px 6px;
+  }
+  #profileCount {
+    display: none;
   }
 }

@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -113,6 +114,8 @@ func migrate(uid, gid int) {
 	for name, files := range map[string]string{
 		"run":             "update.lock resume manager.pid core.pid candidate.yaml retry problem online repair tun-warning events.json events.lock",
 		"proxy_providers": cache,
+		"sources":         "",
+		"before-3.1.0":    settings + " " + config + " " + cache,
 		"before-3.0.1":    settings + " " + config + " " + cache,
 		"before-2.9":      settings + " " + config + " " + cache,
 		"target":          "mihomo",
@@ -123,6 +126,21 @@ func migrate(uid, gid int) {
 		}
 		if err != nil {
 			log.Fatal(err)
+		}
+		if name == "sources" {
+			// Only direct children with the generated profile filename format.
+			match := regexp.MustCompile("^[A-Z2-7]{26}[.]yaml$")
+			names, err := d.Readdirnames(-1)
+			if err != nil {
+				log.Fatal(err)
+			}
+			var owned []string
+			for _, filename := range names {
+				if match.MatchString(filename) {
+					owned = append(owned, filename)
+				}
+			}
+			files = strings.Join(owned, " ")
 		}
 		handover(d, uid, gid, files)
 		d.Close()

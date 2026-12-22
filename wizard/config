@@ -49,15 +49,6 @@
     ]
   },
   {
-    "stepTitle": "TUN 模式",
-    "items": [
-      {
-        "type": "tips",
-        "helpText": "标准版不申请网络管理权限。启动后请在 MiProxy 的「诊断与日志」查看 TUN 状态。开启会改变 NAS 路由和 DNS，请在局域网内操作。"
-      }
-    ]
-  },
-  {
     "stepTitle": "订阅管理",
     "items": [
       {

@@ -152,89 +152,16 @@ async function request(path, options = {}) {
 }
 let events = []
 const many = (selector, fn) => document.querySelectorAll(selector).forEach(fn)
-const setMany = (selector, value) => many(selector, (e) => (e.textContent = value))
-let observing = false
-$('observe').onclick = async () => {
-  if (!state?.tunActive || observing) return
-  observing = true
-  $('observe').disabled = true
-  try {
-    const first = await request('manage')
-    const a = first.tunStatus
-    if (!first.tunActive || !a.counters) throw Error('请先确认 TUN 网卡在线且计数可读。')
-    text('observation', '正在检测，请在 NAS 上发起一次网络请求。')
-    await new Promise((resolve) => setTimeout(resolve, 10000))
-    const end = await request('manage')
-    const b = end.tunStatus
-    if (
-      !end.tunActive ||
-      !b.counters ||
-      first.token !== end.token ||
-      a.index !== b.index ||
-      b.rx < a.rx ||
-      b.tx < a.tx
-    )
-      throw Error('网卡状态发生变化，请重新检测。')
-    const rx = b.rx - a.rx,
-      tx = b.tx - a.tx
-    text(
-      'observation',
-      rx || tx
-        ? '检测期间新增接收 ' +
-            bytes(rx) +
-            '，发送 ' +
-            bytes(tx) +
-            '。在「连接」选择「只看 TUN」核对实际线路。'
-        : '未观察到新增流量。请在 NAS 上发起请求后重试，空闲时流量可能为零。',
-    )
-  } catch (e) {
-    text('observation', e.message)
-  } finally {
-    observing = false
-    $('observe').disabled = !state?.tunActive || !state.tunStatus.counters
-  }
-}
 function diagnose(s) {
-  const t = s.tunStatus
-  $('observe').disabled = observing || !s.tunActive || !t.counters
-  if (!s.tunActive && !observing) text('observation', '')
-  const seen = t.counters && t.tx + t.rx > 0
-  let label = '未开启',
-    detail = s.tunIssue || '权限就绪，开启后接管 NAS 本机流量'
-  if (!s.online) {
-    label = '内核离线'
-    detail = '请先恢复代理服务'
-  } else if (s.tunActive) {
-    label = seen ? '已开启 · 有流量' : '已开启'
-    detail = seen
-      ? '网卡累计收发 ' + bytes(t.rx + t.tx)
-      : t.counters
-        ? '网卡在线，暂未观察到流量'
-        : '网卡在线，无法读取流量计数'
-  } else if (s.tun || t.enabled || t.link) {
-    label = '尚未确认'
-    detail = s.tunIssue || '内核与网卡状态不一致，请查看诊断'
-  } else if (!t.configKnown) {
-    label = '状态未知'
-    detail = '暂时无法读取内核配置'
-  } else if (s.tunIssue) {
-    label = '暂不可用'
-  }
-  setMany('[data-tun-label]', label)
-  setMany('[data-tun-detail]', detail)
-  if (s.online && !s.tunActive && s.tunIssue && !t.admin && t.coreUID >= 0)
-    many('.tunCard [data-tun-detail]', (e) => (e.textContent = 'mihomo 未获得网络管理权限'))
-  many('[data-tun]', (b) => {
-    b.setAttribute('aria-checked', String(s.tun))
-    b.disabled = s.repair || !s.online || (!s.tun && !!s.tunIssue)
-    b.title = b.disabled ? detail : s.tun ? '关闭 TUN' : '开启 TUN'
-  })
+  const active = s.profiles?.find((p) => p.id === s.activeID)
+  text('accessEndpoint', s.online ? '端口 ' + s.port : '代理未启动')
+  text('accessAuth', s.auth ? '已启用认证' : '未启用认证')
   $('checkGrid').replaceChildren()
   for (const [key, ok, yes, no] of [
-    ['网络管理权限', t.admin, '已授权', t.coreUID < 0 ? '未知' : '未授权'],
-    ['TUN 设备', t.device, '可读写', '无法打开'],
-    ['内核 TUN', t.enabled, '已启用', t.configKnown ? '已关闭' : '未知'],
-    ['miproxy 网卡', t.link, '在线', '未就绪'],
+    ['管理网关', true, '已连接', ''],
+    ['代理内核', s.online, '运行中', '已停止'],
+    ['当前订阅', !!active, '使用中', '未选择'],
+    ['代理认证', s.auth, '已启用', '未启用'],
   ]) {
     const box = el('div', ''),
       b = el('b', ok ? yes : no)
@@ -246,21 +173,13 @@ function diagnose(s) {
     $('checkGrid').append(box)
   }
   text(
-    'uid',
-    '管理服务 UID ' +
-      t.managerUID +
-      '　·　mihomo UID ' +
-      (t.coreUID < 0 ? '未知' : t.coreUID) +
-      '　·　管理服务未持有网络管理权限',
-  )
-  text(
     'evidence',
-    s.tunActive
-      ? (t.counters ? '网卡接收 ' + bytes(t.rx) + '，发送 ' + bytes(t.tx) + '。' : '') +
-          '在 NAS 上发起新的网络请求，观察收发数字是否增长。分流结果请到「连接」查看。'
-      : s.tunIssue
-        ? '标准版不主动申请网络管理权限。本地 TUN 版还需要系统允许授权并提供 /dev/net/tun。'
-        : '开启 TUN 会改变本机路由和 DNS，请先确认可以从局域网恢复访问。',
+    s.problem ||
+      (!s.online
+        ? '请检查端口及订阅配置。'
+        : !active
+          ? '未选择订阅，当前使用默认直连配置。'
+          : '当前订阅为「' + active.name + '」。可在代理节点页测速，或在连接页核对实际线路。'),
   )
 }
 function filtered() {
@@ -311,7 +230,7 @@ function showState() {
   const s = state
   text('health', s.online ? '内核运行中' : '等待恢复')
   $('health').classList.toggle('good', s.online)
-  const msg = s.problem || s.warning
+  const msg = s.problem
   $('notice').hidden = !msg
   text('message', msg || '')
   text('hint', s.repair ? '请在设置中重新设置认证，然后导入订阅。' : '')
@@ -561,7 +480,6 @@ function traffic(d) {
   if (page === 'connections') renderFlows()
 }
 let paused = false,
-  onlyTun = false,
   rules = []
 function toggle(id, active) {
   $(id).setAttribute('aria-pressed', String(active))
@@ -571,11 +489,6 @@ $('pause').onclick = () => {
   toggle('pause', paused)
   text('pause', paused ? '继续刷新' : '暂停刷新')
   if (!paused) perform(() => sync())
-  renderFlows()
-}
-$('onlyTun').onclick = () => {
-  onlyTun = !onlyTun
-  toggle('onlyTun', onlyTun)
   renderFlows()
 }
 function renderRules() {
@@ -611,7 +524,6 @@ function renderFlows() {
   list.replaceChildren()
   for (const c of flows) {
     const m = c.metadata
-    if (onlyTun && m.type?.toLowerCase() !== 'tun') continue
     const title = (m.host || m.destinationIP) + ':' + m.destinationPort
     const desc =
       [m.type, m.network, m.sourceIP, c.rule, c.rulePayload].filter(Boolean).join(' · ') +
@@ -808,7 +720,7 @@ async function save(data, success) {
     body: JSON.stringify(data),
   })
   await sync(true)
-  if (data.action !== 'tun') formState()
+  formState()
   toast(success || (state.online ? '已应用' : '正在尝试启动，请稍候'))
 }
 $('subForm').onsubmit = (e) => {
@@ -862,7 +774,6 @@ $('preferences').onsubmit = (e) => {
       user: $('user').value,
       password: $('password').value,
       clearAuth: $('resetAuth').checked,
-      tun: !state.repair && state.tun,
       dns: $('dns').value.trim(),
     }),
   )
@@ -874,16 +785,6 @@ $('sync').onclick = () =>
     await sync(true)
     toast('已刷新状态')
   })
-many('[data-tun]', (b) => {
-  b.onclick = () => {
-    if (
-      !state.tun &&
-      !confirm('TUN 会修改 NAS 路由和 DNS，可能影响远程访问。确认可以从局域网恢复访问后再开启。')
-    )
-      return
-    perform(() => save({ action: 'tun', tun: !state.tun }))
-  }
-})
 $('kind').onchange = $('url').oninput = sourceType
 $('search').oninput = renderFlows
 $('reload').onclick = () =>
@@ -910,9 +811,8 @@ async function poll() {
       if (initial) formState()
     } catch (e) {
       text('health', '连接中断')
-      many('[data-tun]', (b) => (b.disabled = true))
-      setMany('[data-tun-label]', '状态未知')
-      setMany('[data-tun-detail]', '请检查飞牛登录状态和内核服务')
+      text('accessEndpoint', '状态未知')
+      text('accessAuth', '')
       $('checkGrid').replaceChildren()
       text('evidence', '')
       $('health').classList.remove('good')

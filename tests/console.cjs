@@ -13,18 +13,11 @@ const w = dom.window,
 w.scrollTo = () => {}
 let consent = true,
   copied,
-  disconnected,
-  rx = 24
+  disconnected
 w.confirm = () => consent
 w.navigator.clipboard = { writeText: async (n) => (copied = n) }
 const wait = () => new Promise((resolve) => setTimeout(resolve, 20))
-w.setTimeout = (fn, ms) => {
-  if (ms === 10000)
-    setTimeout(() => {
-      rx += 57
-      fn()
-    }, 1)
-}
+w.setTimeout = () => {}
 w.HTMLDialogElement.prototype.showModal = function () {
   this.open = true
 }
@@ -66,28 +59,13 @@ w.fetch = async (path, opts) => {
       activeID,
       mode: 'rule',
       port: 7890,
-      tun: true,
-      tunActive: true,
       token: 'test',
-      tunStatus: {
-        managerUID: 1005,
-        coreUID: 1005,
-        admin: true,
-        device: true,
-        configKnown: true,
-        counters: true,
-        rx,
-        tx: 1,
-        enabled: true,
-        index: 3,
-        link: true,
-      },
     },
     './events': [],
     './api/version': { version: 'test' },
     './api/proxies': { proxies: { ABC: { name: 'ABC', type: 'Selector', all: ['z', 'a'], now: 'z' } } },
     './api/connections': {
-      connections: ['Tun', 'HTTP'].map((type, i) => ({
+      connections: ['Socks5', 'HTTP'].map((type, i) => ({
         id: 'c' + i,
         metadata: { type, host: type + '.test', destinationPort: '443' },
         download: 100,
@@ -184,9 +162,8 @@ w.eval(fs.readFileSync('app/ui/console.js', 'utf8'))
   w.location.hash = 'connections'
   await wait()
   $('pause').click()
-  $('onlyTun').click()
-  assert.equal($('flow').children.length, 1)
-  assert.match($('flow').textContent, /Tun.test/)
+  assert.equal($('flow').children.length, 2)
+  assert.match($('flow').textContent, /Socks5.test/)
   consent = false
   d.querySelector('#flow button').click()
   await wait()
@@ -203,10 +180,8 @@ w.eval(fs.readFileSync('app/ui/console.js', 'utf8'))
   assert.equal($('rulesList').children.length, 1)
   w.location.hash = 'logs'
   await wait()
-  $('observe').click()
-  await wait()
-  assert.match($('observation').textContent, /57 B/)
-  console.log(
-    'PASS contacts, group delay and sorting, Tun filter, pause, cancel, disconnect, rules, TUN counters',
-  )
+  assert.match($('checkGrid').textContent, /代理内核运行中/)
+  assert.equal($('accessEndpoint').textContent, '端口 7890')
+  assert.doesNotMatch(d.body.textContent, /\bTUN\b/i)
+  console.log('PASS contacts, group delay, sorting, pause, cancel, disconnect, rules and diagnostics')
 })().finally(() => w.close())

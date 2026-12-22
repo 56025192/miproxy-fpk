@@ -10,10 +10,6 @@ on:
         description: '版本号（默认读取 manifest）'
         required: false
         default: ''
-      test_tun_vm:
-        description: '在无外网的 QEMU 虚拟机验证 root 移交、TUN 开关及设备权限回收'
-        type: boolean
-        default: true
       create_release:
         description: '创建草稿 Release'
         type: boolean
@@ -42,7 +38,6 @@ jobs:
       - run: |
           go vet ./...
           go test ./...
-          tests/local-entry.sh
           node --check app/ui/console.js
           python3 tests/lifecycle.py
       - name: Test management console interactions
@@ -55,7 +50,6 @@ jobs:
     strategy:
       matrix:
         arch: [x86_64, arm64]
-        edition: [standard, tun]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -68,43 +62,22 @@ jobs:
           chmod +x /tmp/fnpack
           echo /tmp >> "$GITHUB_PATH"
       - env:
-          EDITION: ${{ matrix.edition }}
           VERSION: ${{ needs.test.outputs.version }}
         run: scripts/build.sh ${{ matrix.arch }} "$VERSION"
       - run: tests/package.sh dist/*.fpk
-      - name: Checkout 2.9.0 upgrade fixture
-        if: matrix.edition == 'tun' && matrix.arch == 'x86_64'
-        uses: actions/checkout@v4
-        with:
-          ref: 21b0af2e880e05ee9a0f398a701ccabd43e5b38d
-          path: .baseline
-          persist-credentials: false
-      - name: Test 2.9.0 to local TUN upgrade
-        if: matrix.edition == 'tun' && matrix.arch == 'x86_64'
-        run: |
-          .baseline/scripts/build.sh x86_64
-          python3 tests/upgrade.py dist/*-tun-x86_64.fpk --from-29 .baseline/dist/miproxy-2.9.0-x86_64.fpk
       - name: Check single subscription migration from the published 3.0.1 package
-        if: matrix.edition == 'tun' && matrix.arch == 'x86_64'
+        if: matrix.arch == 'x86_64'
         run: |
-          curl -fsSL --retry 3 https://github.com/56025192/miproxy-fpk/releases/download/v3.0.1/miproxy-3.0.1-tun-x86_64.fpk -o /tmp/miproxy-301.fpk
-          echo '2e7d57b350a4b8d6c3473fb893946ebaa64011030e1e1df637741a627ea61e81  /tmp/miproxy-301.fpk' | sha256sum -c -
-          python3 tests/upgrade.py dist/*-tun-x86_64.fpk --from-301 /tmp/miproxy-301.fpk
-      - name: Test privileged migration inside an isolated Linux VM
-        if: matrix.edition == 'tun' && matrix.arch == 'x86_64' && (inputs.test_tun_vm || startsWith(github.ref, 'refs/tags/v'))
-        timeout-minutes: 15
-        run: |
-          docker run --rm -v "$PWD:/repo:ro" -w /repo debian:trixie-slim bash -euc '
-            export DEBIAN_FRONTEND=noninteractive
-            apt-get update
-            apt-get install -y --no-install-recommends qemu-system-x86 seabios linux-image-cloud-amd64 busybox-static kmod cpio iproute2 libcap2-bin acl curl util-linux
-            tests/tun-vm.sh .baseline/dist/miproxy-2.9.0-x86_64.fpk dist/*-tun-x86_64.fpk
-          '
-      - run: cd dist && sha256sum *.fpk > SHA256SUMS-${{ matrix.edition }}-${{ matrix.arch }}
+          curl -fsSL --retry 3 https://github.com/56025192/miproxy-fpk/releases/download/v3.0.1/miproxy-3.0.1-standard-x86_64.fpk -o /tmp/miproxy-301.fpk
+          echo 'e8ab1483faab76be6faf9f460371a8ed4e2c6f37ba835104d08715207f121619  /tmp/miproxy-301.fpk' | sha256sum -c -
+          python3 tests/upgrade.py dist/*-standard-x86_64.fpk --from-301 /tmp/miproxy-301.fpk
+      - run: cd dist && sha256sum *.fpk > SHA256SUMS-standard-${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         with:
-          name: miproxy-${{ matrix.edition }}-${{ matrix.arch }}
-          path: dist/
+          name: miproxy-standard-${{ matrix.arch }}
+          path: |
+            dist/miproxy-*-standard-${{ matrix.arch }}.fpk
+            dist/SHA256SUMS-standard-${{ matrix.arch }}
           if-no-files-found: error
   release:
     needs: [test, build]
@@ -115,10 +88,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: miproxy-standard-*
           merge-multiple: true
-      - name: Verify all four packages
+      - name: Verify both standard packages
         run: |
-          test "$(find . -maxdepth 1 -name '*.fpk' | wc -l)" = 4
+          test "$(find . -maxdepth 1 -name '*.fpk' | wc -l)" = 2
+          test -s "miproxy-${{ needs.test.outputs.version }}-standard-x86_64.fpk"
+          test -s "miproxy-${{ needs.test.outputs.version }}-standard-arm64.fpk"
           cat SHA256SUMS-* > SHA256SUMS
           sha256sum -c SHA256SUMS
       - uses: softprops/action-gh-release@v2
@@ -127,8 +103,8 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: MiProxy ${{ needs.test.outputs.version }}
           draft: true
-          generate_release_notes: true
-          body: 未签名本地测试包。standard 为普通版，tun 为本地 TUN 版。2.x 请先备份并停止旧版，再用 tun 包迁移。
+          generate_release_notes: false
+          body: 标准版仅提供 HTTP 和 SOCKS5 代理，按 NAS 架构选择安装包。升级前请备份并停止旧版，确认应用账号具有数据读写权限。
           files: |
-            *.fpk
+            miproxy-*-standard-*.fpk
             SHA256SUMS

@@ -16,7 +16,7 @@ import (
 type action struct {
 	Action, URL, User, Password, Source, Mode string
 	Hours, Port                               int
-	Tun, ClearAuth, AllowReset                bool
+	ClearAuth, AllowReset                     bool
 	Content, ID, Name                         string
 	Activate                                  bool
 	DNS                                       string
@@ -29,7 +29,6 @@ func (a app) console(token string) http.HandlerFunc {
 		case "GET":
 			s, err := a.read()
 			issue, _ := os.ReadFile(a.runFile("problem"))
-			warning, _ := os.ReadFile(a.runFile("tun-warning"))
 			_, repair := os.Stat(a.runFile("repair"))
 			if s.Mode == "" {
 				s.Mode = "rule"
@@ -46,11 +45,9 @@ func (a app) console(token string) http.HandlerFunc {
 				host = u.Hostname()
 			}
 			online := a.live()
-			t := a.inspectTun(online)
 			json.NewEncoder(w).Encode(object{
 				"token": token, "online": online, "problem": string(issue), "repair": repair == nil || err != nil,
-				"tunStatus": t, "tunActive": online && t.active(), "tunIssue": t.issue(), "warning": string(warning), "root": os.Geteuid() == 0,
-				"mode": s.Mode, "tun": s.Tun, "port": s.Port, "auth": s.User != "", "dns": s.DNSListen,
+				"mode": s.Mode, "port": s.Port, "auth": s.User != "", "dns": s.DNSListen,
 				"activeID": s.ActiveID, "profiles": s.publicProfiles(), "source": s.Type, "host": host, "hours": s.Hours, "updated": last.Unix(),
 			})
 		case "POST":
@@ -84,7 +81,7 @@ func (a app) change(in action) (result error) {
 			"profile-add": "添加订阅", "profile-edit": "编辑订阅", "profile-refresh": "刷新订阅", "profile-delete": "删除订阅",
 			"profile-switch": "切换订阅", "profile-pause": "停用订阅",
 			"retry": "重试启动", "refresh": "刷新订阅", "source": "更新订阅",
-			"mode": "切换模式", "settings": "保存设置", "recover": "恢复配置", "tun": "关闭 TUN",
+			"mode": "切换模式", "settings": "保存设置", "recover": "恢复配置",
 		}[in.Action]
 		if label == "" {
 			return
@@ -93,11 +90,7 @@ func (a app) change(in action) (result error) {
 		switch in.Action {
 		case "source", "refresh", "profile-add", "profile-edit", "profile-delete", "profile-refresh", "profile-switch", "profile-pause":
 			category = "订阅"
-		case "tun":
-			category = "TUN"
-			if in.Tun {
-				label = "启用 TUN"
-			}
+
 		}
 		if result == nil {
 			a.event("info", category, label+"成功")
@@ -179,16 +172,10 @@ func (a app) change(in action) (result error) {
 		default:
 			return errors.New("请选择订阅类型")
 		}
-	case "tun":
-		if !a.live() {
-			return errors.New("请先启动代理内核")
-		}
-		s.Tun = in.Tun
 	case "mode":
 		s.Mode = in.Mode
 	case "settings", "recover":
 		s.Port = in.Port
-		s.Tun = in.Tun
 		if in.DNS != "" {
 			host, port, e := net.SplitHostPort(in.DNS)
 			n, pe := strconv.Atoi(port)
@@ -235,9 +222,6 @@ func (a app) change(in action) (result error) {
 	}
 	if in.Action == "recover" {
 		os.Remove(a.runFile("repair"))
-	}
-	if in.Action == "settings" || in.Action == "tun" {
-		os.Remove(a.runFile("tun-warning"))
 	}
 	if !live {
 		return a.retry()

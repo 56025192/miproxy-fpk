@@ -439,45 +439,17 @@ form {
   background: none;
   text-decoration: underline;
 }
-.tunCard {
+.accessCard {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 14px;
 }
-.tunLabel {
+.accessLabel {
   font-size: 21px;
 }
-.tunCard p {
+.accessCard p {
   margin-top: 3px;
-}
-.switch {
-  width: 44px;
-  height: 25px;
-  border-radius: 15px;
-  border: none;
-  background: #bdc8d9;
-  padding: 3px;
-  justify-content: flex-start;
-}
-.switch:hover {
-  background: #a5b3ca;
-}
-.switch:before {
-  content: '';
-  display: block;
-  width: 19px;
-  height: 19px;
-  background: #fff;
-  border-radius: 50%;
-  box-shadow: 0 1px 4px #15244830;
-  transition: transform 0.2s;
-}
-.switch[aria-checked='true'] {
-  background: var(--blue);
-}
-.switch[aria-checked='true']:before {
-  transform: translateX(19px);
 }
 .rates {
   display: grid;
@@ -606,8 +578,7 @@ form {
   gap: 15px;
   margin: 22px 0;
 }
-#checkGrid > div,
-.summary {
+#checkGrid > div {
   background: var(--bg);
   border-radius: 11px;
   padding: 15px;
@@ -617,12 +588,6 @@ form {
   gap: 6px;
   align-items: center;
   margin-top: 6px;
-}
-.summary {
-  margin-bottom: 14px;
-}
-.summary p {
-  margin-top: 5px;
 }
 .item {
   padding: 16px 0;
@@ -907,18 +872,18 @@ details p,
   .seg button {
     padding: 7px 14px;
   }
-  .tunCard {
+  .accessCard {
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 12px;
   }
-  .tunCard > .row {
+  .accessCard > .row {
     grid-column: 1/-1;
   }
-  .tunCard > .link {
+  .accessCard > .link {
     align-self: center;
   }
-  .tunLabel {
+  .accessLabel {
     font-size: 17px;
   }
   .rates strong {
@@ -1061,10 +1026,6 @@ details p,
 }
 #connections article + article {
   margin-top: var(--gap);
-}
-#observation:not(:empty) {
-  margin-top: 14px;
-  color: var(--blue);
 }
 @media (max-width: 1000px) {
   header {

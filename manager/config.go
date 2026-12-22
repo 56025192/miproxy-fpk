@@ -18,7 +18,6 @@ import (
 
 type settings struct {
 	Port            int
-	Tun             bool
 	User, Password  string
 	Type, URL, Path string
 	Hours           int
@@ -52,7 +51,6 @@ func legacy(data []byte) (settings, error) {
 	if v := fields["wizard_sub_type"]; v != "" {
 		s.Type = v
 	}
-	s.Tun = fields["wizard_tun_enable"] == "true"
 	s.User, s.Password = fields["wizard_proxy_user"], fields["wizard_proxy_pass"]
 	s.URL, s.Path = fields["wizard_sub_url"], fields["wizard_sub_path"]
 	s.Hours, _ = strconv.Atoi(fields["wizard_refresh_interval"])
@@ -74,9 +72,6 @@ func (s *settings) wizard() error {
 	}
 	if v := os.Getenv("wizard_sub_type"); v != "" && v != "keep" {
 		s.Type = v
-	}
-	if v := os.Getenv("wizard_tun_enable"); v != "" && v != "keep" {
-		s.Tun = v == "true"
 	}
 	if v := os.Getenv("wizard_refresh_interval"); v != "" && v != "keep" {
 		n, err := strconv.Atoi(v)
@@ -190,8 +185,6 @@ func (a app) render(s settings, raw []byte) ([]byte, error) {
 	cfg := object{
 		"mixed-port": s.Port, "mode": "rule", "allow-lan": true, "log-level": "info", "ipv6": false,
 		"external-controller-unix": a.coreSocket(), "geodata-mode": true, "geodata-loader": "memconservative",
-		"tun": object{"enable": s.Tun, "stack": "mixed", "device": "miproxy", "mtu": 1500, "strict-route": true,
-			"auto-route": true, "auto-redirect": true, "auto-detect-interface": true, "dns-hijack": []string{"any:53", "tcp://any:53"}, "gso": true, "gso-max-size": 65536},
 		"dns": object{"enable": true, "enhanced-mode": "fake-ip", "fake-ip-range": "198.18.0.1/16",
 			"fake-ip-filter": filter, "nameserver": []string{"223.5.5.5", "119.29.29.29", "8.8.8.8"}},
 		"rules": []string{"GEOIP,CN,DIRECT", "MATCH,PROXY"},
@@ -213,7 +206,7 @@ func (a app) render(s settings, raw []byte) ([]byte, error) {
 		delete(dns, "listen")
 		cfg["dns"] = dns
 	}
-	if s.Tun || s.DNSListen != "" {
+	if s.DNSListen != "" {
 		cfg["dns"].(object)["enable"] = true
 	}
 	if s.DNSListen != "" {

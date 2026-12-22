@@ -82,7 +82,7 @@ func (a app) launch(c *coreProcess) error {
 	for range 200 {
 		select {
 		case <-done:
-			return errors.New("内核未能启动，请检查订阅或关闭 TUN 后重试")
+			return errors.New("内核未能启动，请检查订阅与端口后重试")
 		case <-time.After(100 * time.Millisecond):
 			if a.core("GET", "/version", nil) != nil {
 				continue
@@ -113,9 +113,7 @@ func (a app) serve() error {
 	failure := make(chan error, 1)
 	go func() { failure <- server.Serve(ln) }()
 	var child coreProcess
-	stop := make(chan struct{})
 	a.event("info", "服务", "管理服务已启动，使用非 root 包用户")
-	defer close(stop)
 	defer func() {
 		server.Close()
 		a.event("info", "服务", "管理服务正在停止")
@@ -128,7 +126,7 @@ func (a app) serve() error {
 		os.Remove(a.runFile("retry"))
 		os.Remove(a.runFile("online"))
 		child.stop()
-		if err := a.bootCore(&child); err != nil {
+		if err := a.launch(&child); err != nil {
 			child.stop()
 			a.problem(err.Error())
 			return
@@ -137,11 +135,6 @@ func (a app) serve() error {
 		a.event("info", "内核", "mihomo 控制接口与代理端口已就绪")
 		if saved, e := a.read(); e == nil && privilegedDNS(saved.DNSListen) {
 			a.event("warn", "设置", "旧 DNS 监听端口需要额外权限，请在高级 DNS 设置改用 1053 或留空")
-		}
-		if reason := a.permissions().issue(); reason != "" {
-			a.event("warn", "TUN", reason)
-		} else {
-			a.event("info", "TUN", "mihomo 网络权限和设备检查通过")
 		}
 		if err := atomicWrite(a.runFile("online"), []byte("1")); err != nil {
 			a.problem(err.Error())
@@ -152,7 +145,6 @@ func (a app) serve() error {
 		return err
 	}
 	go a.schedule()
-	go a.monitorTun(stop)
 	ticker := time.NewTicker(400 * time.Millisecond)
 	defer ticker.Stop()
 	for {

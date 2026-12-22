@@ -38,7 +38,7 @@ func TestEventHistory(t *testing.T) {
 	}
 	before := time.Now().Unix()
 	if err := a.lock(func() error {
-		a.event("info", "TUN", "虚拟网卡已启用")
+		a.event("info", "内核", "代理已启动")
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -48,7 +48,7 @@ func TestEventHistory(t *testing.T) {
 		t.Fatalf("unexpected history order or size: %d", len(entries))
 	}
 	first := entries[0]
-	if first.Time < before || first.Time > time.Now().Unix() || first.Level != "info" || first.Category != "TUN" || first.Message != "虚拟网卡已启用" {
+	if first.Time < before || first.Time > time.Now().Unix() || first.Level != "info" || first.Category != "内核" || first.Message != "代理已启动" {
 		t.Fatalf("unexpected event: %+v", first)
 	}
 	for _, file := range []string{path, a.runFile("events.lock")} {

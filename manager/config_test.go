@@ -13,7 +13,7 @@ import (
 
 func TestSettingsMigration(t *testing.T) {
 	s, err := legacy([]byte("wizard_http_port=8001; wizard_api_port=9090; wizard_tun_enable=false; wizard_api_port=9090; wizard_tun_enable=true\r\nwizard_sub_type=remote; wizard_refresh_interval=6\nwizard_sub_url=https://example.invalid/?token=a=b\nwizard_proxy_user=admin\nwizard_proxy_pass=a; wizard_tun_enable=false\n"))
-	if err != nil || s.Port != 8001 || !s.Tun || s.Hours != 6 || s.Password != "a; wizard_tun_enable=false" || !strings.HasSuffix(s.URL, "a=b") {
+	if err != nil || s.Port != 8001 || s.Hours != 6 || s.Password != "a; wizard_tun_enable=false" || !strings.HasSuffix(s.URL, "a=b") {
 		t.Fatal("migration failed", err)
 	}
 	t.Setenv("wizard_proxy_pass", "")
@@ -27,8 +27,8 @@ func TestSettingsMigration(t *testing.T) {
 
 func TestManagedFields(t *testing.T) {
 	a := app{data: t.TempDir()}
-	s := settings{Port: 7890, Tun: true, Type: "remote", URL: "https://example.invalid/sub", User: "test", Password: "a:#\""}
-	raw := []byte("external-controller: 0.0.0.0:9090\ntun: {enable: false}\nlisteners: [other]\ndns: {listen: '0.0.0.0:53', nameserver: [1.1.1.1]}\nproxies:\n- {name: test, type: http, server: 127.0.0.1, port: 8888}\nproxy-groups:\n- {name: AUTO, type: select, proxies: [test]}\n")
+	s := settings{Port: 7890, Type: "remote", URL: "https://example.invalid/sub", User: "test", Password: "a:#\""}
+	raw := []byte("external-controller: 0.0.0.0:9090\ntun: {enable: true}\nlisteners: [other]\ndns: {listen: '0.0.0.0:53', nameserver: [1.1.1.1]}\nproxies:\n- {name: test, type: http, server: 127.0.0.1, port: 8888}\nproxy-groups:\n- {name: AUTO, type: select, proxies: [test]}\n")
 	b, err := a.render(s, raw)
 	if err != nil {
 		t.Fatal(err)
@@ -37,7 +37,7 @@ func TestManagedFields(t *testing.T) {
 	if err = yaml.Unmarshal(b, &cfg); err != nil {
 		t.Fatal(err)
 	}
-	if cfg["external-controller"] != nil || cfg["external-controller-unix"] != a.coreSocket() || cfg["listeners"] != nil || cfg["dns"].(object)["listen"] != nil || cfg["tun"].(object)["enable"] != true || cfg["authentication"].([]any)[0] != "test:"+s.Password || cfg["rules"].([]any)[1] != "MATCH,AUTO" {
+	if cfg["external-controller"] != nil || cfg["external-controller-unix"] != a.coreSocket() || cfg["listeners"] != nil || cfg["dns"].(object)["listen"] != nil || cfg["tun"] != nil || cfg["authentication"].([]any)[0] != "test:"+s.Password || cfg["rules"].([]any)[1] != "MATCH,AUTO" {
 		t.Fatal("unexpected configuration")
 	}
 }

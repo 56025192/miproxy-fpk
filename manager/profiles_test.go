@@ -7,7 +7,7 @@ import (
 )
 
 func TestProfileImportAndSwitch(t *testing.T) {
-	s := settings{Port: 7891, Tun: true, Mode: "global", User: "client", Password: "secret",
+	s := settings{Port: 7891, Mode: "global", User: "client", Password: "secret",
 		Type: "remote", URL: "https://user:private@example.invalid/sub?token=do-not-log", Hours: 6}
 	s.syncProfile()
 	first := s.Profiles[0]
@@ -26,7 +26,7 @@ func TestProfileImportAndSwitch(t *testing.T) {
 		t.Fatal("pause removed stored subscriptions")
 	}
 	s.selectProfile(first)
-	if !s.Tun || s.Mode != "global" || s.Port != 7891 || s.User != "client" || s.Password != "secret" || s.Hours != 6 || s.URL != first.URL {
+	if s.Mode != "global" || s.Port != 7891 || s.User != "client" || s.Password != "secret" || s.Hours != 6 || s.URL != first.URL {
 		t.Fatal("switch mixed global and source-specific settings")
 	}
 	out, err := json.Marshal(s.publicProfiles())

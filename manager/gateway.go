@@ -116,8 +116,7 @@ func (a app) handler() http.Handler {
 				http.Error(w, "请通过飞牛应用中心操作", 403)
 				return
 			}
-			// Advanced dashboards can change mode, but listener, auth and
-			// TUN changes must pass through the managed settings form.
+			// Advanced dashboards can change only the proxy mode.
 			if strings.HasPrefix(route, "/configs") && r.Method == http.MethodPatch {
 				var patch struct {
 					Mode string `json:"mode"`

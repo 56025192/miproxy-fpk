@@ -106,12 +106,6 @@ func writeFiles(files []change) error {
 
 // Keep the previous validated configuration available until the live core accepts the new one.
 func (a app) apply(s settings, raw []byte, live bool) error {
-	if live && s.Tun {
-		if reason := a.permissions().issue(); reason != "" {
-			a.event("warn", "TUN", reason)
-			return errors.New(reason)
-		}
-	}
 	raw, report, err := normalizeSubscription(raw)
 	if err != nil {
 		return err
@@ -145,9 +139,6 @@ func (a app) apply(s settings, raw []byte, live bool) error {
 		prev = append(prev, change{file.path, old})
 	}
 	if same {
-		if live && s.Tun {
-			return a.verifyTun(true)
-		}
 		if live {
 			return nil
 		}
@@ -168,14 +159,6 @@ func (a app) apply(s settings, raw []byte, live bool) error {
 	}
 	if live {
 		err = a.reload()
-		var previous settings
-		_ = json.Unmarshal(prev[1].data, &previous)
-		if err == nil && (s.Tun || previous.Tun) {
-			err = a.verifyTun(s.Tun)
-			if err != nil {
-				a.event("warn", "TUN", err.Error())
-			}
-		}
 		if err != nil {
 			rollback := errors.Join(writeFiles(prev), a.reload())
 			if rollback != nil {
@@ -263,7 +246,7 @@ func (a app) uninstall() error {
 		paths = append(paths, a.data+"/"+name)
 	}
 	original := paths
-	for _, backup := range []string{"before-2.9", "before-3.0.1", "before-3.1.0", "before-3.1.1"} {
+	for _, backup := range []string{"before-2.9", "before-3.0.1", "before-3.1.0", "before-3.1.1", "before-3.1.2"} {
 		dir := a.data + "/" + backup
 		if fi, e := os.Lstat(dir); e == nil && fi.IsDir() {
 			for _, p := range original {

@@ -15,16 +15,12 @@ for package in "$@"; do
     cd "$work"
     tar -xzf app.tgz -C target
     manager=target/server/manager
-    if [[ "$package" == *-tun-* ]]; then
-      manager=target/server/manager-bin
-      grep -q '"run-as": "root"' config/privilege
-      test -x cmd/local-prepare && test -x cmd/local-entry.sh
-      for script in cmd/{main,install_callback,upgrade_callback,config_callback,refresh_sub,uninstall_init}; do
-        grep -q '/local-entry.sh' "$script"
-      done
-    else
-      grep -q '"run-as": "package"' config/privilege
-      test ! -e cmd/local-prepare && test ! -e cmd/local-entry.sh
+    [[ "$package" == *-standard-* ]]
+    grep -q '"run-as": "package"' config/privilege
+    test ! -e cmd/local-prepare && test ! -e cmd/local-entry.sh
+    if grep -Eiq 'tun|CAP_NET_ADMIN' wizard/* target/ui/{index.html,console.js,console.css} manifest; then
+      echo "Unexpected privileged network controls" >&2
+      exit 1
     fi
     for script in cmd/* "$manager" target/server/mihomo; do test -x "$script"; done
     case "$package" in

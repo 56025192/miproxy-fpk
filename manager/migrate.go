@@ -69,7 +69,7 @@ func (a app) stopLegacy() error {
 
 // Preserve the pre-upgrade files independently from the normal rotation of .bak files.
 func (a app) saveUpgrade() error {
-	dir := a.data + "/before-3.1.1"
+	dir := a.data + "/before-3.1.2"
 	if err := os.Mkdir(dir, 0700); err != nil {
 		if !os.IsExist(err) {
 			return err
@@ -103,7 +103,6 @@ func (a app) saveUpgrade() error {
 type previousConfig struct {
 	Port      int                     `yaml:"mixed-port"`
 	Auth      []string                `yaml:"authentication"`
-	Tun       struct{ Enable bool }   `yaml:"tun"`
 	DNS       struct{ Listen string } `yaml:"dns"`
 	Proxies   []any                   `yaml:"proxies"`
 	Providers object                  `yaml:"proxy-providers"`
@@ -139,7 +138,7 @@ func (a app) migrate() (settings, []byte, error) {
 		if !valid {
 			return s, nil, errors.New("旧设置缺失或损坏，请从管理页恢复")
 		}
-		s = settings{Port: prev.Port, Tun: prev.Tun.Enable, Type: "none"}
+		s = settings{Port: prev.Port, Type: "none"}
 		if len(prev.Proxies)+len(prev.Providers) > 0 {
 			s.Type = "snapshot"
 		}

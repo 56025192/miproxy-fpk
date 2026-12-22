@@ -16,9 +16,6 @@ import (
 
 func (a app) pid() string { return a.data + "/run/manager.pid" }
 func (a app) manager() string {
-	if filepath.Base(os.Args[0]) == "manager-bin" {
-		return a.dest + "/server/manager-bin"
-	}
 	return a.dest + "/server/manager"
 }
 
@@ -202,7 +199,7 @@ func (a app) run(action string) error {
 	}
 	if err := a.prepare(); err != nil {
 		if errors.Is(err, os.ErrPermission) {
-			return errors.New("应用用户无法访问旧版数据。请先备份，使用本地迁移版移交权限，或在全新环境安装标准版")
+			return errors.New("应用用户无法访问旧版数据。请先备份，确认应用账号有读写权限，或在全新环境安装")
 		}
 		return err
 	}
@@ -248,4 +245,26 @@ func main() {
 		}
 		os.Exit(1)
 	}
+}
+
+func effectiveIdentity(status string) (int, bool) {
+	uid := -1
+	var caps uint64
+	for _, line := range strings.Split(status, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		switch fields[0] {
+		case "Uid:":
+			if len(fields) > 2 {
+				if n, e := strconv.Atoi(fields[2]); e == nil {
+					uid = n
+				}
+			}
+		case "CapEff:":
+			caps, _ = strconv.ParseUint(fields[1], 16, 64)
+		}
+	}
+	return uid, caps&(1<<12) != 0
 }

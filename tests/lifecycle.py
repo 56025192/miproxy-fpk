@@ -93,10 +93,12 @@ def run(stage):
         assert b"MiProxy" in request("") and b"api/proxies" in request("console.js")
         health = json.loads(request("manage"))
         assert health["online"] and "Password" not in health
-        diag = health["tunStatus"]
-        assert diag["managerUID"] == os.geteuid() != 0
-        assert diag["coreUID"] == os.geteuid()
-        assert not diag["admin"] and diag["configKnown"] and not diag["enabled"]
+        assert not any(k.startswith("tun") for k in health)
+        for pidfile in ["manager.pid", "core.pid"]:
+            pid = (var / "run" / pidfile).read_text().split()[0]
+            status = Path("/proc", pid, "status").read_text().splitlines()
+            assert int(next(l for l in status if l.startswith("Uid:")).split()[2]) == os.geteuid() != 0
+            assert not int(next(l for l in status if l.startswith("CapEff:")).split()[1], 16) & (1 << 12)
         csrf = {"X-MiProxy": health["token"]}
         request("manage", payload={"action":"mode","mode":"global"}, code=403)
         request("manage", payload={"action": "mode", "mode": "global"},
@@ -108,12 +110,10 @@ def run(stage):
         request("api/configs", payload={"mode": "rule"}, method="PATCH", code=204,
                 Origin="http://nas.test:5666", Host="localhost", **csrf)
         assert json.loads(request("manage"))["mode"] == "rule"
-        if health["tunIssue"]:
-            request("manage", payload={"action":"settings","port":7890,"tun":True}, code=400, **csrf)
-            request("manage", payload={"action": "tun", "tun": True}, code=400, **csrf)
-            assert not json.loads(request("manage"))["tun"]
-            assert any(e["category"] == "TUN" and e["level"] == "warn" for e in json.loads(request("events")))
-            assert b"CAP_NET_ADMIN" in request("events")
+        request("manage", payload={"action":"settings","port":7890,"tun":True}, code=400, **csrf)
+        request("manage", payload={"action": "tun", "tun": True}, code=400, **csrf)
+        request("manage", payload={"action":"tun"}, code=400, **csrf)
+        assert not json.loads(request("api/configs"))["tun"]["enable"]
         assert b"zashboard" in request("zashboard/")
         assert b"MetaCubeXD" in request("metacubexd/")
         assert b"/app/miproxy/api" in request("metacubexd/config.js")
@@ -282,17 +282,16 @@ def run(stage):
         assert json.loads(settings.read_text())["Hours"] == 6 and b"nodeA" in config.read_bytes()
         assert (var / "config.yaml.bak").read_text() == "bad: yaml: v2.7"
         print("PASS v2.7 settings migration using cached nodes while remote is unavailable")
-        if not Path("/dev/net/tun").exists():
-            cmd("main", "stop")
-            saved = json.loads(settings.read_text())
-            saved["Tun"] = True
-            settings.write_text(json.dumps(saved))
-            cmd("upgrade_callback")
-            health = json.loads(request("manage"))
-            assert health["online"] and health["warning"] and not health["tun"]
-            assert any("已恢复普通代理" in e["message"] for e in json.loads(request("events")))
-            assert not health["tunActive"] and b"nodeA" in request("api/proxies")
-            print("PASS saved TUN request falls back to ordinary proxy without TUN device")
+        cmd("main", "stop")
+        saved = json.loads(settings.read_text())
+        saved["Tun"] = True
+        settings.write_text(json.dumps(saved))
+        cmd("upgrade_callback", wizard_tun_enable="true")
+        health = json.loads(request("manage"))
+        assert health["online"] and "Tun" not in json.loads(settings.read_text())
+        assert not json.loads(request("api/configs"))["tun"]["enable"]
+        assert b"nodeA" in request("api/proxies")
+        print("PASS legacy options ignored, ordinary proxy available")
         cmd("main", "stop")
         settings.write_text("{")
         cmd("upgrade_callback")

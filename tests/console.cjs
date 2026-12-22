@@ -41,7 +41,13 @@ w.fetch = async (path, opts) => {
     const body = JSON.parse(opts.body)
     profileRequest = body
     if (body.action === 'profile-add') {
-      profiles.push({ id: 'two', name: body.name, type: body.source, hours: body.hours })
+      profiles.push({
+        id: 'two',
+        name: body.name,
+        type: body.source,
+        hours: body.hours,
+        conversion: body.content ? '节点链接 · 1 个节点' : '',
+      })
     }
     if (body.action === 'profile-switch') activeID = body.id
     if (body.action === 'profile-delete')
@@ -152,6 +158,21 @@ w.eval(fs.readFileSync('app/ui/console.js', 'utf8'))
   await wait()
   assert.equal(profiles.length, 1)
   assert.equal($('quickSource').hidden, true)
+  $('addSource').click()
+  $('profileName').value = '粘贴'
+  $('kind').value = 'paste'
+  $('kind').onchange()
+  assert.ok(!$('pasteLabel').hidden && $('remote').hidden && !$('url').required)
+  $('pasteContent').value = 'trojan://private@demo.invalid:443#node'
+  $('submitSource').click()
+  await wait()
+  assert.equal(profileRequest.source, 'snapshot')
+  assert.match(profileRequest.content, /^trojan:/)
+  assert.equal($('pasteContent').value, '')
+  assert.match($('profileList').textContent, /1 个节点/)
+  assert.ok(!$('profileList').textContent.includes('private'))
+  d.querySelector('.removeProfile').click()
+  await wait()
   console.log('PASS subscription list, add, edit dialog, quick switch, delete confirmation and privacy')
   w.location.hash = 'nodes'
   await wait()

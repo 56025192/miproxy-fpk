@@ -1,4 +1,5 @@
 """Run the packaged Linux core and real lifecycle scripts with disposable fnOS paths."""
+import base64
 import http.client
 import json
 import os
@@ -154,6 +155,42 @@ def run(stage):
 
         original = manage()["activeID"]
         assert original and manage()["profiles"][0]["id"] == original
+        # A remote source may change its response format between refreshes.
+        shared = b"trojan://node-secret@demo.invalid:443?sni=demo.invalid#nodeT"
+        plain = b"socks5://user:node-secret@127.0.0.1:1080#nodeS"
+        Subscription.body = base64.urlsafe_b64encode(shared + b"\n" + plain + b"\nunsupported://skip")
+        profile("add", source="remote", name="通用", url=url+"&base64", hours=1)
+        converted = manage()["profiles"][-1]
+        assert "2 个节点" in converted["conversion"] and "跳过 1 项" in converted["conversion"]
+        assert manage()["activeID"] == original
+        cached = var / "sources" / (converted["id"] + ".yaml")
+        assert b"proxies:" in cached.read_bytes() and b"trojan://" not in cached.read_bytes()
+        Subscription.body = b"<html>Expired</html>"
+        profile("switch", id=converted["id"])
+        proxies = json.loads(request("api/proxies"))["proxies"]
+        assert "nodeT" in proxies and "nodeS" in proxies and "nodeT" in proxies["PROXY"]["all"]
+        before = [f.read_bytes() for f in (cache, cached, settings, config)]
+        profile("refresh", 400, id=converted["id"])
+        assert before == [f.read_bytes() for f in (cache, cached, settings, config)]
+        Subscription.body = plain
+        cmd("refresh_sub")
+        assert b"nodeS" in request("api/proxies") and b"nodeT" not in request("api/proxies")
+        assert "1 个节点" in manage()["profiles"][-1]["conversion"]
+        assert b"node-secret" not in request("manage") + request("events")
+        assert "本地转换完成" in request("events").decode()
+        profile("add", source="remote", name="节点", url=shared.decode(), activate=True, hours=12)
+        single = manage()["activeID"]
+        assert manage()["source"] == "snapshot" and manage()["hours"] == 0
+        assert b"nodeT" in request("api/proxies")
+        profile("edit", id=single, name="节点", content=json.dumps({"outbounds":[
+            {"type":"shadowsocks", "tag":"nodeSS", "server":"demo.invalid", "server_port":443,
+             "method":"aes-128-gcm", "password":"node-secret"}]}))
+        assert b"nodeSS" in request("api/proxies")
+        profile("switch", id=original)
+        profile("delete", id=single)
+        profile("delete", id=converted["id"])
+        Subscription.body = fixture
+        print("PASS local conversion, cached switch, failed refresh preservation, timer, URI and sing-box")
         profile("edit", id=original, name="家用", hours=6)
         profile("add", source="remote", name="备用", url=url+"&second=private456", hours=1)
         backup = manage()["profiles"][1]["id"]

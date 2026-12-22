@@ -112,11 +112,15 @@ func (a app) apply(s settings, raw []byte, live bool) error {
 			return errors.New(reason)
 		}
 	}
+	raw, report, err := normalizeSubscription(raw)
+	if err != nil {
+		return err
+	}
 	cfg, err := a.render(s, raw)
 	if err != nil {
 		return err
 	}
-	profileWrite, err := a.syncProfileCache(&s, raw)
+	profileWrite, err := a.syncProfileCache(&s, raw, report)
 	if err != nil {
 		return err
 	}
@@ -181,6 +185,9 @@ func (a app) apply(s settings, raw []byte, live bool) error {
 			}
 			return errors.Join(errors.New("热重载失败，尝试恢复上一份配置"), err, rollback)
 		}
+	}
+	if report != "" {
+		a.event("info", "订阅", "本地转换完成 · "+report)
 	}
 	return nil
 }
@@ -256,7 +263,7 @@ func (a app) uninstall() error {
 		paths = append(paths, a.data+"/"+name)
 	}
 	original := paths
-	for _, backup := range []string{"before-2.9", "before-3.0.1", "before-3.1.0"} {
+	for _, backup := range []string{"before-2.9", "before-3.0.1", "before-3.1.0", "before-3.1.1"} {
 		dir := a.data + "/" + backup
 		if fi, e := os.Lstat(dir); e == nil && fi.IsDir() {
 			for _, p := range original {

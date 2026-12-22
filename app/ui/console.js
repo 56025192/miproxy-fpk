@@ -337,7 +337,7 @@ function current() {
   text('current', !state.online ? '代理已停止' : direct ? 'DIRECT' : g?.now || '等待节点')
   text(
     'currentNote',
-    !state.online ? '可在设置中检查并恢复' : direct ? '直连模式' : g ? g.name : '请添加 Clash 订阅',
+    !state.online ? '可在设置中检查并恢复' : direct ? '直连模式' : g ? g.name : '请添加订阅',
   )
 }
 function formState() {
@@ -386,7 +386,7 @@ function renderProfiles(s) {
     s.repair
       ? '请先在设置中恢复配置。'
       : !items.length
-        ? '添加远程地址或上传 Clash YAML，首个订阅将自动启用。'
+        ? '添加订阅地址、上传文件或粘贴节点，首个订阅将自动启用。'
         : active
           ? '切换时直接使用已验证的缓存。只有使用中的远程订阅会自动刷新。'
           : '订阅均已停用，可选择一个订阅恢复使用。',
@@ -407,8 +407,8 @@ function renderProfiles(s) {
           ? '每 ' + p.hours + ' 小时刷新'
           : '启用后每 ' + p.hours + ' 小时刷新'
         : ''
-    const type = { remote: p.host || '远程订阅', snapshot: 'YAML 快照', local: 'NAS 文件' }[p.type]
-    info.append(title, el('p', [type, refresh].filter(Boolean).join(' · ')))
+    const type = { remote: p.host || '远程订阅', snapshot: '本地快照', local: 'NAS 文件' }[p.type]
+    info.append(title, el('p', [type, p.conversion, refresh].filter(Boolean).join(' · ')))
     if (p.updated > 0)
       info.append(
         el('small', '缓存更新于 ' + new Date(p.updated * 1000).toLocaleString('zh-CN', { hour12: false })),
@@ -460,9 +460,10 @@ function openProfile(p = null) {
   $('subForm').reset()
   $('sourceError').hidden = true
   $('profileName').value = p?.name || ''
-  $('kindLabel').hidden = !!p
+  $('kindLabel').hidden = !!p && p.type !== 'snapshot'
+  $('kind').options[0].disabled = !!p && p.type === 'snapshot'
   $('kind').value = p?.type || 'remote'
-  $('url').placeholder = p ? '留空沿用原地址' : 'https://…'
+  $('url').placeholder = p ? '留空沿用原地址' : 'https://… 或单个节点链接'
   const hours = String(p?.hours || 0)
   if (!Array.from($('hours').options).some((o) => o.value === hours))
     $('hours').add(new Option('每 ' + hours + ' 小时', hours))
@@ -483,19 +484,31 @@ $('profileDialog').onclose = () => {
 $('profileDialog').oncancel = (e) => {
   if ($('submitSource').disabled) e.preventDefault()
 }
+function selectedKind() {
+  return editing && editing.type !== 'snapshot' ? editing.type : $('kind').value
+}
 function sourceType() {
-  const k = editing?.type || $('kind').value
+  const k = selectedKind()
   $('remote').hidden = k !== 'remote'
   $('upload').hidden = k !== 'snapshot'
+  $('pasteLabel').hidden = k !== 'paste'
+  $('pasteContent').required = !editing && k === 'paste'
+  const single =
+    !editing &&
+    /^(?!https?:|clash(?:meta)?:|sing-box:|sub:|shadowrocket:)[a-z0-9+]+:\/\//i.test($('url').value.trim())
+  $('hours').parentElement.hidden = single
   $('file').required = !editing && k === 'snapshot'
   $('url').required = !editing && k === 'remote'
   text(
     'sourceHelp',
     k === 'local'
       ? '在应用中心的配置向导中设置 NAS 文件路径。'
-      : editing && k === 'snapshot'
-        ? '不选新文件会保留原来的快照。'
-        : '请使用可信的 Clash YAML，最大 16 MiB。订阅地址仅保存在 NAS 上。',
+      : k === 'remote'
+        ? single
+          ? '单个节点会保存为本地快照，无法定时刷新。'
+          : '在 NAS 上自动识别并转换 Clash、Base64、节点列表和常见 JSON 等格式。'
+        : '支持节点链接、Base64、Clash 和常见 JSON，最大 16 MiB。' +
+          (editing ? '留空保留原快照。' : '保存为本地快照。'),
   )
 }
 function route() {
@@ -801,8 +814,9 @@ async function save(data, success) {
 $('subForm').onsubmit = (e) => {
   e.preventDefault()
   perform(async () => {
-    const source = editing?.type || $('kind').value
-    const file = source === 'snapshot' ? $('file').files[0] : null
+    const kind = selectedKind()
+    const source = kind === 'paste' ? 'snapshot' : kind
+    const file = kind === 'snapshot' ? $('file').files[0] : null
     $('sourceError').hidden = true
     const buttons = [$('submitSource'), $('cancelProfile'), $('closeProfile')]
     for (const b of buttons) b.disabled = true
@@ -819,7 +833,7 @@ $('subForm').onsubmit = (e) => {
           source,
           url: source === 'remote' ? $('url').value.trim() : '',
           hours: source === 'remote' ? +$('hours').value : 0,
-          content: file ? await file.text() : '',
+          content: file ? await file.text() : kind === 'paste' ? $('pasteContent').value.trim() : '',
           activate: !editing && $('activateSource').checked,
         },
         '已保存「' + name + '」',
@@ -870,7 +884,7 @@ many('[data-tun]', (b) => {
     perform(() => save({ action: 'tun', tun: !state.tun }))
   }
 })
-$('kind').onchange = sourceType
+$('kind').onchange = $('url').oninput = sourceType
 $('search').oninput = renderFlows
 $('reload').onclick = () =>
   perform(async () => {

@@ -87,6 +87,8 @@ func (s *settings) wizard() error {
 	}
 	if s.Type != "remote" {
 		s.URL = ""
+	} else {
+		s.URL = subscriptionURL(strings.TrimSpace(s.URL))
 	}
 	if s.Type != "local" {
 		s.Path = ""

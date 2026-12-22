@@ -21,12 +21,16 @@ func (a app) cache() string    { return a.data + "/proxy_providers/subscription.
 func (a app) settings() string { return a.etc + "/settings.json" }
 
 func (a app) lock(fn func() error) error {
+	return a.withLock(syscall.LOCK_EX, fn)
+}
+
+func (a app) withLock(flags int, fn func() error) error {
 	f, err := os.OpenFile(a.data+"/run/update.lock", os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+	if err = syscall.Flock(int(f.Fd()), flags); err != nil {
 		return err
 	}
 	return fn()
@@ -98,6 +102,11 @@ func writeFiles(files []change) error {
 
 // Keep the previous validated configuration available until the live core accepts the new one.
 func (a app) apply(s settings, raw []byte, live bool) error {
+	if live && s.Tun {
+		if reason := tunProblem(); reason != "" {
+			return errors.New(reason)
+		}
+	}
 	cfg, err := a.render(s, raw)
 	if err != nil {
 		return err
@@ -120,6 +129,9 @@ func (a app) apply(s settings, raw []byte, live bool) error {
 		prev = append(prev, change{file.path, old})
 	}
 	if same {
+		if live && s.Tun {
+			return verifyTun()
+		}
 		if live {
 			return nil
 		}
@@ -144,7 +156,11 @@ func (a app) apply(s settings, raw []byte, live bool) error {
 		return errors.Join(err, writeFiles(prev))
 	}
 	if live {
-		if err = a.reload(); err != nil {
+		err = a.reload()
+		if err == nil && s.Tun {
+			err = verifyTun()
+		}
+		if err != nil {
 			return errors.Join(errors.New("热重载失败，尝试恢复上一份配置"), err, writeFiles(prev), a.reload())
 		}
 	}
@@ -170,71 +186,6 @@ func (a app) prepare() error {
 
 var geo = []string{"geoip.dat", "geosite.dat", "Country.mmdb"}
 
-func (a app) install() error {
-	// Older versions logged complete subscription URLs. Restrict retained logs too.
-	for _, logName := range []string{"info.log", "manager.log", "refresh_sub.log", "install_callback.log", "config_callback.log"} {
-		name := a.data + "/" + logName
-		if fi, e := os.Lstat(name); e == nil && fi.Mode().IsRegular() {
-			if err := os.Chmod(name, 0600); err != nil {
-				return err
-			}
-		}
-	}
-	for _, name := range geo {
-		data, err := os.ReadFile(a.dest + "/data/" + name)
-		if err != nil {
-			return err
-		}
-		if err = atomicWrite(a.data+"/"+name, data); err != nil {
-			return err
-		}
-	}
-	s, err := a.read()
-	old := a.etc + "/settings.conf"
-	fresh := false
-	if os.IsNotExist(err) {
-		b, e := os.ReadFile(old)
-		fresh = os.IsNotExist(e)
-		if e != nil && !fresh {
-			return e
-		}
-		if fresh {
-			if _, e = os.Stat(a.config()); e == nil {
-				return errors.New("发现未托管的 config.yaml，请先备份并移走，避免覆盖")
-			}
-		} else if e = os.Chmod(old, 0600); e != nil {
-			return e
-		}
-		s, err = legacy(b)
-	}
-	if err != nil {
-		return err
-	}
-	var raw []byte
-	if fresh {
-		if err = s.wizard(); err != nil {
-			return err
-		}
-		raw, err = subscription(s)
-	} else if s.Type != "none" {
-		raw, err = os.ReadFile(a.cache())
-		if os.IsNotExist(err) {
-			raw, err = subscription(s)
-		}
-	}
-	if err != nil {
-		return err
-	}
-	if err = a.apply(s, raw, a.running()); err != nil {
-		return err
-	}
-	// After successful migration remove the old plaintext settings from active use.
-	if _, err = os.Stat(old); err == nil {
-		return os.Rename(old, old+".bak")
-	}
-	return nil
-}
-
 func (a app) update(refresh bool) error {
 	s, err := a.read()
 	if err != nil {
@@ -247,11 +198,23 @@ func (a app) update(refresh bool) error {
 	} else if err = s.wizard(); err != nil {
 		return err
 	}
-	raw, err := subscription(s)
+	var raw []byte
+	if s.Type == "snapshot" {
+		raw, err = os.ReadFile(a.cache())
+	} else {
+		raw, err = subscription(s)
+	}
 	if err != nil {
 		return err
 	}
-	return a.apply(s, raw, a.running())
+	live := a.live()
+	if err = a.apply(s, raw, live); err != nil {
+		return err
+	}
+	if !live && a.running() {
+		return a.retry()
+	}
+	return nil
 }
 
 func (a app) uninstall() error {
@@ -273,6 +236,15 @@ func (a app) uninstall() error {
 	}
 	for _, name := range append(geo, "cache.db", "cache.db-shm", "cache.db-wal", "info.log", "manager.log", "refresh_sub", "refresh_sub.log", "refresh_sub.lock", "refresh_sub.pid", "app.pid", "install_callback.log", "config_callback.log", "upgrade_init.log", "upgrade_callback.log", "run/resume", "run/update.lock", "run/core.sock", "run/manager.pid", "run/candidate.yaml", "target/mihomo") {
 		paths = append(paths, a.data+"/"+name)
+	}
+	dir := a.data + "/before-2.9"
+	if fi, e := os.Lstat(dir); e == nil && fi.IsDir() {
+		for _, p := range paths {
+			paths = append(paths, dir+"/"+filepath.Base(p))
+		}
+	}
+	for _, name := range []string{"repair", "retry", "online", "problem", "tun-warning"} {
+		paths = append(paths, a.data+"/run/"+name)
 	}
 	for _, name := range paths {
 		if err := os.Remove(name); err != nil && !os.IsNotExist(err) {

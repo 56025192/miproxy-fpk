@@ -15,7 +15,10 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 cp -R cmd config wizard manifest ICON*.PNG "$stage/"
 mkdir -p "$stage/app/server"
-cp -R app/data app/ui "$stage/app/"
+cp -R app/data "$stage/app/"
+mkdir "$stage/app/ui"
+cp -R app/ui/{images,config,index.html,console.css,console.js,zashboard,metacubexd} "$stage/app/ui/"
+sed -i "s/>MiProxy [0-9.]*<\//>MiProxy $version<\//" "$stage/app/ui/index.html"
 install -m 0755 "app/server/$1/mihomo" "$stage/app/server/mihomo"
 CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags="-s -w" -o "$stage/app/server/manager" ./manager
 find "$stage" -type d -exec chmod 755 {} +

@@ -22,6 +22,8 @@ type settings struct {
 	User, Password  string
 	Type, URL, Path string
 	Hours           int
+	Mode            string
+	DNSListen       string
 }
 
 // v2.7's settings writer sometimes appended several keys to the same line.
@@ -52,6 +54,9 @@ func legacy(data []byte) (settings, error) {
 	s.User, s.Password = fields["wizard_proxy_user"], fields["wizard_proxy_pass"]
 	s.URL, s.Path = fields["wizard_sub_url"], fields["wizard_sub_path"]
 	s.Hours, _ = strconv.Atoi(fields["wizard_refresh_interval"])
+	if fields["wizard_http_port"] == "" || fields["wizard_sub_type"] == "" {
+		return s, errors.New("旧版设置为空或不完整")
+	}
 	return s, s.validate()
 }
 
@@ -88,6 +93,9 @@ func (s *settings) wizard() error {
 }
 
 func (s settings) validate() error {
+	if s.Mode != "" && s.Mode != "rule" && s.Mode != "global" && s.Mode != "direct" {
+		return errors.New("不支持的代理模式")
+	}
 	if s.Port < 1 || s.Port > 65535 || s.Hours < 0 || s.Hours > 24 {
 		return errors.New("端口或刷新间隔不正确")
 	}
@@ -95,7 +103,7 @@ func (s settings) validate() error {
 		return errors.New("请同时填写代理用户名和密码，用户名不能含冒号")
 	}
 	switch s.Type {
-	case "none":
+	case "none", "snapshot":
 	case "remote":
 		u, err := url.Parse(s.URL)
 		if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
@@ -118,6 +126,8 @@ func subscription(s settings) ([]byte, error) {
 	switch s.Type {
 	case "none":
 		return nil, nil
+	case "snapshot":
+		return nil, errors.New("已从备份恢复，请添加新订阅以更新")
 	case "local":
 		fi, err := os.Stat(s.Path)
 		if err != nil || !fi.Mode().IsRegular() {
@@ -182,6 +192,10 @@ func (a app) render(s settings, raw []byte) ([]byte, error) {
 			"fake-ip-filter": filter, "nameserver": []string{"223.5.5.5", "119.29.29.29", "8.8.8.8"}},
 		"rules": []string{"GEOIP,CN,DIRECT", "MATCH,PROXY"},
 	}
+	if s.Mode != "" {
+		cfg["mode"] = s.Mode
+	}
+	cfg["profile"] = object{"store-selected": true}
 	if s.User != "" {
 		cfg["authentication"] = []string{s.User + ":" + s.Password}
 	}
@@ -194,6 +208,12 @@ func (a app) render(s settings, raw []byte) ([]byte, error) {
 	if dns, ok := doc["dns"].(object); ok && dns["nameserver"] != nil {
 		delete(dns, "listen")
 		cfg["dns"] = dns
+	}
+	if s.Tun || s.DNSListen != "" {
+		cfg["dns"].(object)["enable"] = true
+	}
+	if s.DNSListen != "" {
+		cfg["dns"].(object)["listen"] = s.DNSListen
 	}
 	groups, _ := doc["proxy-groups"].([]any)
 	if len(groups) == 0 {

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -44,6 +46,8 @@ func (a app) core(method, route string, body io.Reader) error {
 }
 
 func (a app) handler() http.Handler {
+	token := rand.Text()
+	console := a.console(token)
 	proxy := &httputil.ReverseProxy{
 		Transport: a.transport(),
 		Rewrite: func(pr *httputil.ProxyRequest) {
@@ -53,7 +57,7 @@ func (a app) handler() http.Handler {
 					pr.Out.Header.Del(k)
 				}
 			}
-			for _, k := range []string{"Cookie", "Authorization", "Referer", "Origin"} {
+			for _, k := range []string{"Cookie", "Authorization", "Referer", "Origin", "X-MiProxy"} {
 				pr.Out.Header.Del(k)
 			}
 		},
@@ -74,7 +78,12 @@ func (a app) handler() http.Handler {
 		}
 		if origin := r.Header.Get("Origin"); origin != "" {
 			u, err := url.Parse(origin)
-			if err != nil || !strings.EqualFold(u.Host, r.Host) {
+			// fnOS or an upstream proxy may replace Host. Fetch Metadata is
+			// browser supplied and preserved on same-origin fetches and WebSockets.
+			// On plain LAN HTTP, Fetch Metadata may be absent. Verify the
+			// console token before allowing requests through a rewritten Host.
+			trustedConsole := r.Header.Get("X-MiProxy") == token && r.Header.Get("Sec-Fetch-Site") == ""
+			if err != nil || (u.Scheme != "https" && u.Scheme != "http") || (!trustedConsole && !strings.EqualFold(u.Host, r.Host) && r.Header.Get("Sec-Fetch-Site") != "same-origin") {
 				http.Error(w, "origin denied", 403)
 				return
 			}
@@ -88,12 +97,35 @@ func (a app) handler() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		if p == prefix+"/manage" {
+			console(w, r)
+			return
+		}
 		if strings.HasPrefix(p, prefix+"/api/") || p == prefix+"/api" {
 			route := strings.TrimPrefix(p, prefix+"/api")
 			// Lifecycle operations and config file selection belong to fnOS.
-			if strings.HasPrefix(route, "/upgrade") || strings.HasPrefix(route, "/restart") ||
+			if strings.HasPrefix(route, "/debug") || strings.HasPrefix(route, "/upgrade") || strings.HasPrefix(route, "/restart") ||
 				(strings.HasPrefix(route, "/configs") && r.Method == http.MethodPut) {
 				http.Error(w, "请通过飞牛应用中心操作", 403)
+				return
+			}
+			// Advanced dashboards can change mode, but listener, auth and
+			// TUN changes must pass through the managed settings form.
+			if strings.HasPrefix(route, "/configs") && r.Method == http.MethodPatch {
+				var patch struct {
+					Mode string `json:"mode"`
+				}
+				dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+				dec.DisallowUnknownFields()
+				if strings.TrimSuffix(route, "/") != "/configs" || dec.Decode(&patch) != nil || patch.Mode == "" || dec.Decode(new(any)) != io.EOF {
+					http.Error(w, "请通过 MiProxy 设置修改网络参数", 403)
+					return
+				}
+				if err := a.lock(func() error { return a.change(action{Action: "mode", Mode: strings.ToLower(patch.Mode)}) }); err != nil {
+					http.Error(w, err.Error(), 400)
+					return
+				}
+				w.WriteHeader(http.StatusNoContent)
 				return
 			}
 			if route == "" {
@@ -110,6 +142,9 @@ func (a app) handler() http.Handler {
 			w.Header().Set("Content-Type", "application/javascript")
 			io.WriteString(w, "window.__METACUBEXD_CONFIG__={defaultBackendURL:location.origin+'/app/miproxy/api',githubToken:''}")
 			return
+		}
+		if p == prefix+"/" {
+			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; object-src 'none'")
 		}
 		files.ServeHTTP(w, r)
 	})

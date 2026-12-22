@@ -2,10 +2,11 @@
   {
     "stepTitle": "更新 MiProxy",
     "items": [
-      {
-        "type": "tips",
-        "helpText": "更新时会短暂停止代理。将保留设置和订阅缓存，并用新版内核验证配置。旧版 9090 管理端口将关闭，更新后请通过飞牛管理员桌面打开面板。手动编辑过配置文件的用户，请先备份。"
-      }
+      {"type":"tips","helpText":"升级会短暂停止代理并备份原设置。新版使用飞牛管理员桌面上的 MiProxy 入口，旧 9090 面板端口会关闭。"},
+      {"type":"radio","field":"wizard_after_upgrade","label":"更新完成后","initValue":"start","defaultValue":"start","options":[
+        {"value":"start","label":"启动管理页和代理（推荐）"},
+        {"value":"stop","label":"暂不主动启动，稍后从应用中心打开"}
+      ]}
     ]
   }
 ]

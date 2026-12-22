@@ -1,7 +1,3 @@
 #!/bin/bash
 set -eu
-"${TRIM_APPDEST:?}/server/manager" upgrade
-if [[ -f "${TRIM_PKGVAR:?}/run/resume" ]]; then
-    "$TRIM_APPDEST/server/manager" start
-    rm -f "$TRIM_PKGVAR/run/resume"
-fi
+exec "${TRIM_APPDEST:?}/server/manager" upgrade

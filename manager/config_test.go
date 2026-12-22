@@ -4,6 +4,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -19,7 +20,7 @@ func TestSettingsMigration(t *testing.T) {
 	t.Setenv("wizard_sub_type", "keep")
 	t.Setenv("wizard_refresh_interval", "keep")
 	before := s
-	if err := s.wizard(); err != nil || s != before {
+	if err := s.wizard(); err != nil || !reflect.DeepEqual(s, before) {
 		t.Fatal("empty fields overwrote saved values")
 	}
 }

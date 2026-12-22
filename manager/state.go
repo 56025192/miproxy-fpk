@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -63,6 +64,9 @@ func (a app) read() (settings, error) {
 	if json.Unmarshal(data, &s) != nil {
 		return s, errors.New("设置文件已损坏")
 	}
+	if err := s.checkProfiles(); err != nil {
+		return s, err
+	}
 	return s, s.validate()
 }
 
@@ -112,11 +116,18 @@ func (a app) apply(s settings, raw []byte, live bool) error {
 	if err != nil {
 		return err
 	}
+	profileWrite, err := a.syncProfileCache(&s, raw)
+	if err != nil {
+		return err
+	}
 	encoded, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
 	}
 	next := []change{{a.cache(), raw}, {a.settings(), encoded}, {a.config(), cfg}}
+	if profileWrite != nil {
+		next = append(next, *profileWrite)
+	}
 	var prev []change
 	same := true
 	for _, file := range next {
@@ -138,15 +149,10 @@ func (a app) apply(s settings, raw []byte, live bool) error {
 		}
 		return a.check(a.config())
 	}
-	candidate := a.data + "/run/candidate.yaml"
-	if err = atomicWrite(candidate, cfg); err != nil {
+	if err = a.checkCandidate(cfg); err != nil {
 		return err
 	}
-	defer os.Remove(candidate)
-	if err = a.check(candidate); err != nil {
-		return err
-	}
-	for _, f := range prev {
+	for _, f := range prev[:3] {
 		if f.data != nil {
 			if err = atomicWrite(f.path+".bak", f.data); err != nil {
 				return err
@@ -180,7 +186,7 @@ func (a app) apply(s settings, raw []byte, live bool) error {
 }
 
 func (a app) prepare() error {
-	for _, dir := range []string{a.data + "/run", a.data + "/proxy_providers", a.etc} {
+	for _, dir := range []string{a.data + "/run", a.data + "/proxy_providers", a.data + "/sources", a.etc} {
 		if dir != a.etc {
 			if fi, e := os.Lstat(dir); e == nil && fi.Mode()&os.ModeSymlink != 0 {
 				return errors.New("拒绝使用链接形式的运行子目录")
@@ -237,7 +243,7 @@ func (a app) uninstall() error {
 		return nil
 	}
 	// Only files owned by MiProxy. Never follow a directory symlink or touch the original local subscription.
-	for _, dir := range []string{"run", "proxy_providers", "target"} {
+	for _, dir := range []string{"run", "proxy_providers", "sources", "target"} {
 		if fi, e := os.Lstat(a.data + "/" + dir); e == nil && fi.Mode()&os.ModeSymlink != 0 {
 			return errors.New("拒绝清理链接目录")
 		}
@@ -250,7 +256,7 @@ func (a app) uninstall() error {
 		paths = append(paths, a.data+"/"+name)
 	}
 	original := paths
-	for _, backup := range []string{"before-2.9", "before-3.0.1"} {
+	for _, backup := range []string{"before-2.9", "before-3.0.1", "before-3.1.0"} {
 		dir := a.data + "/" + backup
 		if fi, e := os.Lstat(dir); e == nil && fi.IsDir() {
 			for _, p := range original {
@@ -260,6 +266,16 @@ func (a app) uninstall() error {
 	}
 	for _, name := range []string{"repair", "retry", "online", "problem", "tun-warning", "core.pid", "events.json", "events.lock"} {
 		paths = append(paths, a.data+"/run/"+name)
+	}
+	entries, err := os.ReadDir(a.data + "/sources")
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	for _, e := range entries {
+		id, ok := strings.CutSuffix(e.Name(), ".yaml")
+		if ok && profileID.MatchString(id) && e.Type().IsRegular() {
+			paths = append(paths, a.profileCache(id))
+		}
 	}
 	for _, name := range paths {
 		if err := os.Remove(name); err != nil && !os.IsNotExist(err) {

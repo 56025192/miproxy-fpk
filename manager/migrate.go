@@ -69,7 +69,7 @@ func (a app) stopLegacy() error {
 
 // Preserve the pre-upgrade files independently from the normal rotation of .bak files.
 func (a app) saveUpgrade() error {
-	dir := a.data + "/before-3.0.1"
+	dir := a.data + "/before-3.1.0"
 	if err := os.Mkdir(dir, 0700); err != nil {
 		if !os.IsExist(err) {
 			return err
@@ -217,14 +217,24 @@ func (a app) install(upgrade bool) error {
 		err = a.apply(s, raw, a.live())
 	}
 	if err != nil && s.Type != "none" {
-		// A damaged cache must not take precedence over a working source.
-		if s.Type != "snapshot" {
+		// Restore from the selected profile before fetching or using old backups.
+		if s.ActiveID != "" {
+			if raw, err = os.ReadFile(a.profileCache(s.ActiveID)); err == nil {
+				err = a.apply(s, raw, a.live())
+			}
+		}
+		if err != nil && s.Type != "snapshot" {
 			if raw, err = subscription(s); err == nil {
 				err = a.apply(s, raw, a.live())
 			}
 		}
 		if err != nil && existing {
-			for _, path := range []string{a.config(), a.cache() + ".bak", a.config() + ".bak"} {
+			paths := []string{a.config()}
+			// After a switch the generic .bak can belong to another subscription.
+			if s.ActiveID == "" {
+				paths = append(paths, a.cache()+".bak", a.config()+".bak")
+			}
+			for _, path := range paths {
 				b, e := os.ReadFile(path)
 				if e != nil {
 					continue

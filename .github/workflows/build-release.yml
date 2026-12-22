@@ -2,7 +2,7 @@ name: Build FPK
 on:
   pull_request:
   push:
-    branches: [main, 'refactor/**', 'fix/**']
+    branches: [main, 'feature/**', 'refactor/**', 'fix/**']
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -84,6 +84,12 @@ jobs:
         run: |
           .baseline/scripts/build.sh x86_64
           python3 tests/upgrade.py dist/*-tun-x86_64.fpk --from-29 .baseline/dist/miproxy-2.9.0-x86_64.fpk
+      - name: Check single subscription migration from the published 3.0.1 package
+        if: matrix.edition == 'tun' && matrix.arch == 'x86_64'
+        run: |
+          curl -fsSL --retry 3 https://github.com/56025192/miproxy-fpk/releases/download/v3.0.1/miproxy-3.0.1-tun-x86_64.fpk -o /tmp/miproxy-301.fpk
+          echo '2e7d57b350a4b8d6c3473fb893946ebaa64011030e1e1df637741a627ea61e81  /tmp/miproxy-301.fpk' | sha256sum -c -
+          python3 tests/upgrade.py dist/*-tun-x86_64.fpk --from-301 /tmp/miproxy-301.fpk
       - name: Test privileged migration inside an isolated Linux VM
         if: matrix.edition == 'tun' && matrix.arch == 'x86_64' && (inputs.test_tun_vm || startsWith(github.ref, 'refs/tags/v'))
         timeout-minutes: 15

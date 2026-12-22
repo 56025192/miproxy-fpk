@@ -29,6 +29,8 @@ zash.search = new URLSearchParams({
 })
 $('zash').href = zash
 const icons = {
+  plus: 'M12 5v14M5 12h14',
+  close: 'M6 6l12 12M6 18 18 6',
   home: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2q-8 10 0 20 8-10 0-20',
   activity: 'M2 12h5l3-9 4 18 3-9h5',
@@ -148,9 +150,6 @@ async function request(path, options = {}) {
     )
   return data
 }
-const sourceName = () =>
-  ({ none: '未添加订阅', snapshot: '本地快照', local: 'NAS 文件', remote: state.host })[state.source] ||
-  '待恢复'
 let events = []
 const many = (selector, fn) => document.querySelectorAll(selector).forEach(fn)
 const setMany = (selector, value) => many(selector, (e) => (e.textContent = value))
@@ -326,15 +325,7 @@ function showState() {
     b.disabled = !s.online
     b.title = help[b.dataset.mode]
   })
-  text('provider', sourceName())
-  text('sourceInfo', sourceName())
-  text('interval', s.source === 'remote' && s.hours ? '每 ' + s.hours + ' 小时' : '关闭')
-  text(
-    'updated',
-    s.updated > 0 ? new Date(s.updated * 1000).toLocaleString('zh-CN', { hour12: false }) : '暂无',
-  )
-  $('refresh').hidden = !['remote', 'local'].includes(s.source)
-  $('url').placeholder = s.source === 'remote' ? '已保存，留空沿用原地址' : 'https://…'
+  renderProfiles(s)
   diagnose(s)
   current()
 }
@@ -351,9 +342,7 @@ function current() {
 }
 function formState() {
   const s = state
-  $('kind').value = s.source === 'snapshot' ? 'snapshot' : 'remote'
-  $('hours').value = String(s.hours)
-  $('url').value = $('file').value = $('user').value = $('password').value = ''
+  $('user').value = $('password').value = ''
   $('portInput').value = s.port
 
   $('dns').value = s.dns || ''
@@ -365,18 +354,148 @@ function formState() {
     s.repair ? '重新设置必须同时填写用户名和密码。' : s.auth ? '已启用' : '未启用，请勿开放到公网',
   )
   text('save', s.repair ? '重新设置并启动' : '保存设置')
+}
+
+let editing = null,
+  profileKey
+function renderProfiles(s) {
+  const items = s.profiles || []
+  const key = JSON.stringify([items, s.activeID, s.repair])
+  if (key === profileKey) return
+  profileKey = key
+  const active = items.find((p) => p.id === s.activeID)
+  text('provider', active?.name || (items.length ? '已停用' : '未添加订阅'))
+  const quick = $('quickSource')
+  quick.hidden = s.repair || (items.length < 2 && !!active) || !items.length
+  quick.replaceChildren()
+  const placeholder = el('option', '切换订阅')
+  placeholder.value = ''
+  placeholder.disabled = true
+  quick.append(placeholder)
+  for (const p of items) {
+    const option = el('option', (p.id === s.activeID ? '✓ ' : '') + p.name)
+    option.value = p.id
+    option.disabled = p.id === s.activeID
+    quick.append(option)
+  }
+  quick.value = ''
+  $('addSource').disabled = !!s.repair
+  text('profileCount', items.length + ' 个')
+  text(
+    'subscriptionHint',
+    s.repair
+      ? '请先在设置中恢复配置。'
+      : !items.length
+        ? '添加远程地址或上传 Clash YAML，首个订阅将自动启用。'
+        : active
+          ? '切换时直接使用已验证的缓存。只有使用中的远程订阅会自动刷新。'
+          : '订阅均已停用，可选择一个订阅恢复使用。',
+  )
+  const list = $('profileList')
+  list.replaceChildren()
+  for (const p of items) {
+    const selected = p.id === s.activeID
+    const row = el('div', ''),
+      info = el('div', ''),
+      title = el('h3', p.name),
+      actions = el('div', '')
+    row.className = 'profileRow' + (selected ? ' selected' : '')
+    if (selected) title.append(el('span', '使用中'))
+    const refresh =
+      p.type === 'remote' && p.hours
+        ? selected
+          ? '每 ' + p.hours + ' 小时刷新'
+          : '启用后每 ' + p.hours + ' 小时刷新'
+        : ''
+    const type = { remote: p.host || '远程订阅', snapshot: 'YAML 快照', local: 'NAS 文件' }[p.type]
+    info.append(title, el('p', [type, refresh].filter(Boolean).join(' · ')))
+    if (p.updated > 0)
+      info.append(
+        el('small', '缓存更新于 ' + new Date(p.updated * 1000).toLocaleString('zh-CN', { hour12: false })),
+      )
+    actions.className = 'profileActions'
+    function add(label, handler, style = '') {
+      const b = el('button', label)
+      b.className = style
+      b.disabled = !!s.repair
+      b.onclick = handler
+      actions.append(b)
+    }
+    if (!selected) add('切换', () => switchProfile(p.id), 'primary')
+    if (p.type !== 'snapshot')
+      add('刷新', () =>
+        perform(() => save({ action: 'profile-refresh', id: p.id }, '已刷新「' + p.name + '」')),
+      )
+    add('编辑', () => openProfile(p))
+    if (selected)
+      add('停用', () => {
+        if (confirm('停用「' + p.name + '」后将使用默认直连配置，已保存的订阅会保留。继续吗？'))
+          perform(() => save({ action: 'profile-pause', id: p.id }, '已停用订阅'))
+      })
+    else
+      add(
+        '删除',
+        () => {
+          if (confirm('删除「' + p.name + '」及其订阅缓存？此操作无法撤销。'))
+            perform(() => save({ action: 'profile-delete', id: p.id }, '已删除订阅'))
+        },
+        'removeProfile',
+      )
+    row.append(info, actions)
+    list.append(row)
+  }
+}
+function switchProfile(id) {
+  const p = state.profiles.find((p) => p.id === id)
+  if (p) perform(() => save({ action: 'profile-switch', id }, '已切换到「' + p.name + '」'))
+}
+$('quickSource').onchange = () => {
+  const id = $('quickSource').value
+  $('quickSource').value = ''
+  switchProfile(id)
+}
+function openProfile(p = null) {
+  if (pending || !state || state.repair) return
+  editing = p
+  $('subForm').reset()
+  $('sourceError').hidden = true
+  $('profileName').value = p?.name || ''
+  $('kindLabel').hidden = !!p
+  $('kind').value = p?.type || 'remote'
+  $('url').placeholder = p ? '留空沿用原地址' : 'https://…'
+  const hours = String(p?.hours || 0)
+  if (!Array.from($('hours').options).some((o) => o.value === hours))
+    $('hours').add(new Option('每 ' + hours + ' 小时', hours))
+  $('hours').value = hours
+  $('activateLabel').hidden = !!p || !state.profiles?.length
+  text('profileTitle', p ? '编辑订阅' : '添加订阅')
+  text('submitSource', p ? '保存修改' : state.profiles?.length ? '保存订阅' : '保存并启用')
   sourceType()
+  $('profileDialog').showModal()
+  $('profileName').focus()
+}
+$('addSource').onclick = () => openProfile()
+$('cancelProfile').onclick = $('closeProfile').onclick = () => $('profileDialog').close()
+$('profileDialog').onclose = () => {
+  $('subForm').reset()
+  editing = null
+}
+$('profileDialog').oncancel = (e) => {
+  if ($('submitSource').disabled) e.preventDefault()
 }
 function sourceType() {
-  const k = $('kind').value
+  const k = editing?.type || $('kind').value
   $('remote').hidden = k !== 'remote'
   $('upload').hidden = k !== 'snapshot'
-  $('file').required = k === 'snapshot'
+  $('file').required = !editing && k === 'snapshot'
+  $('url').required = !editing && k === 'remote'
   text(
     'sourceHelp',
-    k === 'none'
-      ? '将移除当前订阅节点，保留直连和拒绝策略。'
-      : '仅使用可信的 Clash YAML，最大 16 MiB。新配置通过检查后才会生效。',
+    k === 'local'
+      ? '在应用中心的配置向导中设置 NAS 文件路径。'
+      : editing && k === 'snapshot'
+        ? '不选新文件会保留原来的快照。'
+        : '请使用可信的 Clash YAML，最大 16 MiB。订阅地址仅保存在 NAS 上。',
   )
 }
 function route() {
@@ -603,7 +722,13 @@ function renderNodes() {
 async function sync(full = false) {
   const latest = await request('manage')
   if (!full && pending) return
-  if (latest.token !== state?.token || !latest.online || state?.updated !== latest.updated || full) {
+  if (
+    latest.token !== state?.token ||
+    !latest.online ||
+    state?.updated !== latest.updated ||
+    state?.activeID !== latest.activeID ||
+    full
+  ) {
     loaded = false
     measured.clear()
     rules = []
@@ -662,7 +787,7 @@ async function perform(work) {
     document.body.removeAttribute('aria-busy')
   }
 }
-async function save(data) {
+async function save(data, success) {
   toast('正在检查并应用…')
   await request('manage', {
     method: 'POST',
@@ -671,22 +796,43 @@ async function save(data) {
   })
   await sync(true)
   if (data.action !== 'tun') formState()
-  toast(state.online ? '已应用' : '正在尝试启动，请稍候')
+  toast(success || (state.online ? '已应用' : '正在尝试启动，请稍候'))
 }
 $('subForm').onsubmit = (e) => {
   e.preventDefault()
   perform(async () => {
-    const source = $('kind').value
-    if (source === 'none' && !confirm('确认停用当前订阅？')) return
-    const file = $('file').files[0]
-    if (file?.size > 16777216) throw Error('请选择不超过 16 MiB 的文件')
-    await save({
-      action: 'source',
-      source,
-      url: $('url').value,
-      hours: +$('hours').value,
-      content: source === 'snapshot' ? await file.text() : '',
-    })
+    const source = editing?.type || $('kind').value
+    const file = source === 'snapshot' ? $('file').files[0] : null
+    $('sourceError').hidden = true
+    const buttons = [$('submitSource'), $('cancelProfile'), $('closeProfile')]
+    for (const b of buttons) b.disabled = true
+    const label = $('submitSource').textContent
+    text('submitSource', '正在校验…')
+    try {
+      if (file && (!file.size || file.size > 16777216)) throw Error('请选择非空且不超过 16 MiB 的文件')
+      const name = $('profileName').value.trim()
+      await save(
+        {
+          action: editing ? 'profile-edit' : 'profile-add',
+          id: editing?.id,
+          name,
+          source,
+          url: source === 'remote' ? $('url').value.trim() : '',
+          hours: source === 'remote' ? +$('hours').value : 0,
+          content: file ? await file.text() : '',
+          activate: !editing && $('activateSource').checked,
+        },
+        '已保存「' + name + '」',
+      )
+      $('profileDialog').close()
+    } catch (err) {
+      $('toast').hidden = true
+      text('sourceError', err.message)
+      $('sourceError').hidden = false
+    } finally {
+      for (const b of buttons) b.disabled = false
+      text('submitSource', label)
+    }
   })
 }
 $('preferences').onsubmit = (e) => {
@@ -726,7 +872,6 @@ many('[data-tun]', (b) => {
 })
 $('kind').onchange = sourceType
 $('search').oninput = renderFlows
-$('refresh').onclick = () => perform(() => save({ action: 'refresh' }))
 $('reload').onclick = () =>
   perform(async () => {
     measured.clear()

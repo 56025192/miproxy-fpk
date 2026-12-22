@@ -28,7 +28,7 @@
       </div>
       <footer>
         <i data-icon="chip"></i>
-        <div>MiProxy 3.0.1<small id="version">mihomo</small></div>
+        <div>MiProxy 3.1.0<small id="version">mihomo</small></div>
       </footer>
     </aside>
     <main>
@@ -166,7 +166,10 @@
             <div id="total"></div>
           </article>
           <article class="quick">
-            <h2>快捷管理</h2>
+            <div class="row">
+              <h2>快捷管理</h2>
+              <select id="quickSource" aria-label="快速切换订阅" title="快速切换订阅" hidden></select>
+            </div>
             <button data-go="source">
               <i class="icon purple" data-icon="rss"></i><span>订阅管理<small id="provider">—</small></span
               ><i data-icon="chevron"></i>
@@ -229,14 +232,38 @@
         </article>
       </section>
       <section id="source" hidden>
-        <div class="grid forms">
+        <article>
+          <div class="row tools">
+            <h2><i data-icon="rss" class="icon purple"></i>我的订阅 <small id="profileCount"></small></h2>
+            <button id="addSource" class="primary" data-icon="plus">添加订阅</button>
+          </div>
+          <p id="subscriptionHint"></p>
+          <div id="profileList"></div>
+        </article>
+        <dialog id="profileDialog" aria-labelledby="profileTitle">
           <form id="subForm">
-            <h2><i data-icon="rss" class="icon purple"></i>订阅设置</h2>
+            <div class="row">
+              <h2 id="profileTitle">添加订阅</h2>
+              <button
+                type="button"
+                class="square"
+                data-icon="close"
+                id="closeProfile"
+                aria-label="关闭"
+              ></button>
+            </div>
             <label
+              >订阅名称<input
+                id="profileName"
+                required
+                maxlength="64"
+                placeholder="例如 家用线路"
+                autocomplete="off"
+            /></label>
+            <label id="kindLabel"
               >订阅来源<select id="kind">
                 <option value="remote">远程订阅</option>
                 <option value="snapshot">上传 YAML 文件</option>
-                <option value="none">停用订阅</option>
               </select></label
             >
             <div id="remote" class="stack">
@@ -254,17 +281,17 @@
               >
             </div>
             <label id="upload" hidden>本地文件<input type="file" id="file" accept=".yaml,.yml,.txt" /></label>
+            <label class="check" id="activateLabel"
+              ><input type="checkbox" id="activateSource" />保存后立即切换到这个订阅</label
+            >
             <p id="sourceHelp"></p>
-            <div class="actions"><button class="primary" data-icon="check">保存并应用</button></div>
+            <p id="sourceError" role="alert" hidden></p>
+            <div class="actions">
+              <button type="button" id="cancelProfile">取消</button
+              ><button class="primary" id="submitSource">保存订阅</button>
+            </div>
           </form>
-          <article>
-            <h2>当前订阅</h2>
-            <div class="item"><span>来源</span><b id="sourceInfo">—</b></div>
-            <div class="item"><span>自动刷新</span><b id="interval">—</b></div>
-            <div class="item"><span>缓存写入</span><b id="updated">—</b></div>
-            <button id="refresh" data-icon="refresh">立即刷新</button>
-          </article>
-        </div>
+        </dialog>
       </section>
       <section id="logs" hidden>
         <article>

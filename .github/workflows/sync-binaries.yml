@@ -1,7 +1,7 @@
 name: Sync Binaries
 
 on:
-  # 每天凌晨 2:00 自动执行
+  # 每天 UTC 02:00
   schedule:
     - cron: '0 2 * * *'
   # 也支持手动触发
@@ -20,12 +20,14 @@ on:
         required: false
         default: 'false'
 
-env:
-  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+defaults:
+  run:
+    shell: bash
 
 jobs:
   sync:
     runs-on: ubuntu-latest
+    if: github.ref_type == 'branch'
     timeout-minutes: 60
     permissions:
       contents: write
@@ -45,12 +47,12 @@ jobs:
           echo "📥 下载 mihomo x86_64..."
           
           # 获取最新版本号
-          MIHOMO_VERSION=$(curl -sL "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest" | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'].lstrip('v'))")
+          MIHOMO_VERSION=$(curl -fsSL --retry 3 "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest" | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'].lstrip('v'))")
           echo "mihomo_version=${MIHOMO_VERSION}" >> $GITHUB_ENV
           echo "📦 mihomo 版本: ${MIHOMO_VERSION}"
           
           # 下载并解压（使用正确的文件名格式）
-          curl -sL "https://github.com/MetaCubeX/mihomo/releases/download/v${MIHOMO_VERSION}/mihomo-linux-amd64-v${MIHOMO_VERSION}.gz" | gunzip > mihomo-x86
+          curl -fsSL --retry 3 "https://github.com/MetaCubeX/mihomo/releases/download/v${MIHOMO_VERSION}/mihomo-linux-amd64-v${MIHOMO_VERSION}.gz" | gunzip > mihomo-x86
           
           if file mihomo-x86 | grep -q "ELF"; then
             chmod +x mihomo-x86
@@ -69,15 +71,9 @@ jobs:
         run: |
           echo "📥 下载 mihomo ARM64..."
           
-          # 获取最新版本号（如果没有环境变量）
-          if [ -z "${{ env.mihomo_version }}" ]; then
-            MIHOMO_VERSION=$(curl -sL "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest" | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'].lstrip('v'))")
-          else
-            MIHOMO_VERSION="${{ env.mihomo_version }}"
-          fi
-          
+          MIHOMO_VERSION="${mihomo_version:?missing version}"
           # 下载并解压
-          curl -sL "https://github.com/MetaCubeX/mihomo/releases/download/v${MIHOMO_VERSION}/mihomo-linux-arm64-v${MIHOMO_VERSION}.gz" | gunzip > mihomo-arm64
+          curl -fsSL --retry 3 "https://github.com/MetaCubeX/mihomo/releases/download/v${MIHOMO_VERSION}/mihomo-linux-arm64-v${MIHOMO_VERSION}.gz" | gunzip > mihomo-arm64
           
           if file mihomo-arm64 | grep -q "ELF"; then
             chmod +x mihomo-arm64
@@ -99,22 +95,22 @@ jobs:
           mkdir -p app/data
           
           # 获取 v2ray-rules-dat 最新版本（包含 geoip.dat 和 geosite.dat）
-          GEO_VERSION=$(curl -sL "https://api.github.com/repos/Loyalsoldier/v2ray-rules-dat/releases/latest" | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'])")
+          GEO_VERSION=$(curl -fsSL --retry 3 "https://api.github.com/repos/Loyalsoldier/v2ray-rules-dat/releases/latest" | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'])")
           echo "geo_version=${GEO_VERSION}" >> $GITHUB_ENV
           echo "📦 GEO 版本: ${GEO_VERSION}"
           
           # geoip.dat (来自 Loyalsoldier/v2ray-rules-dat)
           echo "  - geoip.dat"
-          curl -sL "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/${GEO_VERSION}/geoip.dat" -o app/data/geoip.dat
+          curl -fsSL --retry 3 "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/${GEO_VERSION}/geoip.dat" -o app/data/geoip.dat
           
           # geosite.dat (来自 Loyalsoldier/v2ray-rules-dat)
           echo "  - geosite.dat"
-          curl -sL "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/${GEO_VERSION}/geosite.dat" -o app/data/geosite.dat
+          curl -fsSL --retry 3 "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/${GEO_VERSION}/geosite.dat" -o app/data/geosite.dat
           
           # Country.mmdb (来自 Loyalsoldier/geoip，使用不同版本号)
           echo "  - Country.mmdb"
-          GEOIP_VERSION=$(curl -sL "https://api.github.com/repos/Loyalsoldier/geoip/releases/latest" | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'])")
-          curl -sL "https://github.com/Loyalsoldier/geoip/releases/download/${GEOIP_VERSION}/Country.mmdb" -o app/data/Country.mmdb
+          GEOIP_VERSION=$(curl -fsSL --retry 3 "https://api.github.com/repos/Loyalsoldier/geoip/releases/latest" | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'])")
+          curl -fsSL --retry 3 "https://github.com/Loyalsoldier/geoip/releases/download/${GEOIP_VERSION}/Country.mmdb" -o app/data/Country.mmdb
           
           # 验证
           echo ""
@@ -147,7 +143,7 @@ jobs:
           echo "📥 下载 Zashboard 面板..."
           
           # 获取最新版本号
-          ZASHBOARD_VERSION=$(curl -sL "https://api.github.com/repos/Zephyruso/zashboard/releases/latest" | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'].lstrip('v'))")
+          ZASHBOARD_VERSION=$(curl -fsSL --retry 3 "https://api.github.com/repos/Zephyruso/zashboard/releases/latest" | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'].lstrip('v'))")
           echo "zashboard_version=${ZASHBOARD_VERSION}" >> $GITHUB_ENV
           echo "📦 Zashboard 版本: ${ZASHBOARD_VERSION}"
           
@@ -155,7 +151,7 @@ jobs:
           rm -rf app/ui/zashboard app/ui/zashboard.zip
           
           # 下载完整版（包含所有字体）
-          curl -sL "https://github.com/Zephyruso/zashboard/releases/download/v${ZASHBOARD_VERSION}/dist-cdn-fonts.zip" -o zashboard.zip
+          curl -fsSL --retry 3 "https://github.com/Zephyruso/zashboard/releases/download/v${ZASHBOARD_VERSION}/dist-cdn-fonts.zip" -o zashboard.zip
           
           if [ -s zashboard.zip ]; then
             # 解压到临时目录
@@ -207,7 +203,7 @@ jobs:
           echo "📥 下载 MetaCubeXD 面板..."
           
           # 获取最新版本号
-          METAXD_VERSION=$(curl -sL "https://api.github.com/repos/MetaCubeX/metacubexd/releases/latest" | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'].lstrip('v'))")
+          METAXD_VERSION=$(curl -fsSL --retry 3 "https://api.github.com/repos/MetaCubeX/metacubexd/releases/latest" | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'].lstrip('v'))")
           echo "metacubexd_version=${METAXD_VERSION}" >> $GITHUB_ENV
           echo "📦 MetaCubeXD 版本: ${METAXD_VERSION}"
           
@@ -215,7 +211,7 @@ jobs:
           rm -rf app/ui/metacubexd app/ui/metacubexd.tar.gz
           
           # 下载前端资源
-          curl -sL "https://github.com/MetaCubeX/metacubexd/releases/download/v${METAXD_VERSION}/compressed-dist.tgz" -o metacubexd.tar.gz
+          curl -fsSL --retry 3 "https://github.com/MetaCubeX/metacubexd/releases/download/v${METAXD_VERSION}/compressed-dist.tgz" -o metacubexd.tar.gz
           
           if [ -s metacubexd.tar.gz ]; then
             mkdir -p app/ui/metacubexd
@@ -230,6 +226,15 @@ jobs:
             exit 1
           fi
 
+      - name: Validate synchronized assets
+        run: |
+          file app/server/x86_64/mihomo | grep -q x86-64
+          file app/server/arm64/mihomo | grep -q aarch64
+          test -s app/ui/metacubexd/index.html
+          test -s app/ui/zashboard/index.html
+          test -s app/ui/console.js
+          test -z "$(find app/ui/ -type l -print -quit)"
+
       # ==================== 提交更改 ====================
       - name: Commit and push
         run: |
@@ -238,7 +243,7 @@ jobs:
           git config user.name "GitHub Actions"
           git config user.email "actions@github.com"
           
-          git add -A
+          git add -A -- app/data app/server app/ui/zashboard app/ui/metacubexd
           
           if git diff --staged --quiet; then
             echo "✅ 没有需要更新的内容"
@@ -247,16 +252,16 @@ jobs:
             
             COMMIT_MSG="🔄 自动同步二进制文件
             
-            - mihomo: ${{ env.mihomo_version || '跳过' }}
-            - Zashboard: ${{ env.zashboard_version || '跳过' }}
-            - MetaCubeXD: ${{ env.metacubexd_version || '跳过' }}
-            - GEO: ${{ env.geo_version || '跳过' }}
+            - mihomo: ${mihomo_version:-跳过}
+            - Zashboard: ${zashboard_version:-跳过}
+            - MetaCubeXD: ${metacubexd_version:-跳过}
+            - GEO: ${geo_version:-跳过}
             
             日期: $(date +'%Y-%m-%d')
             触发: ${{ github.event_name }}"
             
             git commit -m "${COMMIT_MSG}"
             echo "🚀 推送到 GitHub..."
-            git push origin main
+            git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
             echo "✅ 更新完成!"
           fi

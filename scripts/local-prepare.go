@@ -113,6 +113,7 @@ func migrate(uid, gid int) {
 	for name, files := range map[string]string{
 		"run":             "update.lock resume manager.pid core.pid candidate.yaml retry problem online repair tun-warning events.json events.lock",
 		"proxy_providers": cache,
+		"before-3.0.1":    settings + " " + config + " " + cache,
 		"before-2.9":      settings + " " + config + " " + cache,
 		"target":          "mihomo",
 	} {
@@ -173,6 +174,105 @@ func installCore(src *os.File, server string, gid int) error {
 	return os.Rename(f.Name(), filepath.Join(server, "mihomo"))
 }
 
+// A root-only devtmpfs node still denies open(2) after execve granted
+// CAP_NET_ADMIN. Leave normal devices and administrator-defined ACLs alone.
+func deviceACL(uid int, mode uint32) (string, string) {
+	group := map[uint32]string{0600: "---", 0640: "r--", 0660: "rw-"}[mode]
+	if group == "" {
+		return "", ""
+	}
+	before := "user::rw-\ngroup::" + group + "\nother::---"
+	after := fmt.Sprintf("user::rw-\nuser:%d:rw-\ngroup::%s\nmask::rw-\nother::---", uid, group)
+	return before, after
+}
+
+func deviceAccess(uid, gid int, enable bool) error {
+	const device = "/dev/net/tun"
+	const marker = "/run/miproxy-tun.acl"
+	var stat syscall.Stat_t
+	if err := syscall.Lstat(device, &stat); err != nil {
+		return err
+	}
+	if stat.Mode&syscall.S_IFMT != syscall.S_IFCHR || stat.Rdev != 0x0ac8 || stat.Uid != 0 {
+		return errors.New("TUN 设备身份异常")
+	}
+	mode := stat.Mode & 07777
+	if enable && (mode&0006 == 0006 || (int(stat.Gid) == gid && mode&0060 == 0060)) {
+		return nil
+	}
+	if !enable {
+		raw, err := os.ReadFile(marker)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var dev, ino uint64
+		var owner int
+		var group uint32
+		if _, err := fmt.Sscan(string(raw), &dev, &ino, &owner, &group, &mode); err != nil ||
+			dev != uint64(stat.Dev) || ino != stat.Ino || owner != uid || group != stat.Gid {
+			return errors.New("TUN 设备或账号已变更，保留现有权限")
+		}
+	}
+	before, after := deviceACL(uid, mode)
+	if before == "" {
+		return nil
+	}
+	out, err := exec.Command("getfacl", "-cn", device).Output()
+	if err != nil {
+		return err
+	}
+	acl := strings.TrimSpace(string(out))
+	if !enable {
+		if acl == after {
+			if err := exec.Command("setfacl", "-b", device).Run(); err != nil {
+				return err
+			}
+		} else if acl != before {
+			return errors.New("TUN ACL 已由外部修改，跳过回收")
+		}
+		return os.Remove(marker)
+	}
+	if acl != before {
+		return nil
+	}
+	// /run is root-owned and cleared at boot. Record ownership before
+	// granting access. Never remove someone else's named ACL on shutdown.
+	f, err := os.OpenFile(marker, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(f, stat.Dev, stat.Ino, uid, stat.Gid, mode)
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err == nil {
+		err = exec.Command("setfacl", "-m", fmt.Sprintf("u:%d:rw", uid), device).Run()
+	}
+	if err != nil {
+		os.Remove(marker)
+	}
+	return err
+}
+
+func checkStopped() {
+	// A 2.9 supervisor has a different binary name and can survive a
+	// target swap. Never chown live state or unlink its gateway socket.
+	table, err := os.ReadFile("/proc/net/unix")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, line := range strings.Split(string(table), "\n") {
+		for _, socket := range []string{os.Getenv("TRIM_PKGVAR") + "/run/core.sock", os.Getenv("TRIM_APPDEST") + "/app.sock"} {
+			if strings.HasSuffix(line, " "+socket) {
+				log.Fatal("请先在应用中心停止旧版 MiProxy，再执行更新")
+			}
+		}
+	}
+}
+
 func main() {
 	log.SetFlags(0)
 	uid, e := strconv.Atoi(os.Getenv("TRIM_UID"))
@@ -184,6 +284,7 @@ func main() {
 	target := appDir("TRIM_APPDEST", "target")
 	if change {
 		// Deny all package writes until server has been pinned and protected.
+		checkStopped()
 		own(target, 0, gid, 0755, true)
 	} else {
 		own(target, 0, gid, os.ModeSticky|0775, false)
@@ -219,5 +320,13 @@ func main() {
 		own(target, 0, gid, os.ModeSticky|0775, true)
 	} else {
 		own(core, 0, gid, 0750, false)
+	}
+
+	action := os.Args[1]
+	enable := action == "start" || action == "restart" || (action == "upgrade" && os.Getenv("wizard_after_upgrade") != "stop")
+	if enable || action == "stop" || action == "uninstall" || action == "upgrade" {
+		if err := deviceAccess(uid, gid, enable); err != nil {
+			log.Print("TUN 设备权限处理未完成，请检查设备和 ACL: ", err)
+		}
 	}
 }

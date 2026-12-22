@@ -102,3 +102,18 @@ func TestOnlyKnownFilesMigrated(t *testing.T) {
 		}
 	}
 }
+
+func TestDeviceACL(t *testing.T) {
+	for mode, group := range map[uint32]string{0600: "---", 0640: "r--", 0660: "rw-"} {
+		before, after := deviceACL(1005, mode)
+		if before != "user::rw-\ngroup::"+group+"\nother::---" ||
+			after != "user::rw-\nuser:1005:rw-\ngroup::"+group+"\nmask::rw-\nother::---" {
+			t.Errorf("unexpected TUN grant for %o", mode)
+		}
+	}
+	for _, mode := range []uint32{0, 0400, 0644, 0666, 0777} {
+		if before, after := deviceACL(1005, mode); before != "" || after != "" {
+			t.Errorf("unnecessary change to %o", mode)
+		}
+	}
+}

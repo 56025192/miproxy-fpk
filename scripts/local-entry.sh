@@ -20,6 +20,8 @@ if (( EUID != 0 )); then
 fi
 
 # Never take a target identity from a wizard or a writable settings file.
+# Some lifecycle hooks omit TRIM_UID/GID. Use only the declared account.
+export TRIM_UID="${TRIM_UID:-$(id -u miproxy)}" TRIM_GID="${TRIM_GID:-$(id -g miproxy)}"
 [[ ${TRIM_UID:-} =~ ^[1-9][0-9]*$ && ${TRIM_GID:-} =~ ^[1-9][0-9]*$ ]] || fail '飞牛未分配独立的应用用户'
 [[ $(id -u miproxy) == "$TRIM_UID" && $(id -g miproxy) == "$TRIM_GID" ]] || fail '飞牛应用账号与 miproxy 不符'
 [[ -x /usr/bin/setpriv ]] || fail '系统缺少 setpriv，已拒绝以 root 运行管理服务'

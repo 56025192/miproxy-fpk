@@ -28,12 +28,21 @@
       </div>
       <footer>
         <i data-icon="chip"></i>
-        <div>MiProxy 3.0.0<small id="version">mihomo</small></div>
+        <div>MiProxy 3.0.1<small id="version">mihomo</small></div>
       </footer>
     </aside>
     <main>
       <header>
         <h1 id="heading">概览</h1>
+        <div class="author">
+          <span>开发者 <b>陈先生</b></span>
+          <button class="link" id="qq" title="复制 QQ 号" aria-label="复制 QQ 号 56025192">
+            QQ 56025192
+          </button>
+          <a class="link" data-icon="external" href="https://gx3.cn" target="_blank" rel="noopener noreferrer"
+            >官网 gx3.cn</a
+          >
+        </div>
         <div class="inline">
           <span class="health" id="health">连接中</span>
           <button
@@ -187,7 +196,10 @@
             id="nodeSearch"
             placeholder="搜索节点或策略组"
             aria-label="搜索节点或策略组"
-          /><button id="reload" data-icon="refresh">刷新列表</button>
+          /><select id="sort" aria-label="节点排序">
+            <option value="original">默认排序</option>
+            <option value="delay">延迟优先</option></select
+          ><button id="reload" data-icon="refresh">刷新列表</button>
         </div>
         <div id="groups" class="stack"></div>
       </section>
@@ -195,9 +207,25 @@
         <article>
           <div class="row tools">
             <h2 id="flowCount">活跃连接</h2>
-            <input type="search" id="search" placeholder="搜索域名、地址或节点" aria-label="搜索连接" />
+            <button id="pause" aria-pressed="false">暂停刷新</button>
+            <button id="onlyTun" aria-pressed="false">只看 TUN</button>
+            <input type="search" id="search" placeholder="搜索域名、IP、节点或规则" aria-label="搜索连接" />
           </div>
           <div id="flow"></div>
+        </article>
+        <article>
+          <div class="row tools">
+            <h2 id="ruleCount">分流规则</h2>
+            <input
+              type="search"
+              id="ruleSearch"
+              placeholder="搜索规则或策略"
+              aria-label="搜索分流规则"
+              hidden
+            />
+            <button id="rulesLoad" data-icon="layers">查看规则</button>
+          </div>
+          <div id="rulesList"></div>
         </article>
       </section>
       <section id="source" hidden>
@@ -257,7 +285,11 @@
             <p data-tun-detail></p>
             <p id="evidence"></p>
           </div>
-          <p id="uid"></p>
+          <div class="row tools">
+            <p id="uid"></p>
+            <button id="observe" data-icon="activity" disabled>检测 10 秒流量</button>
+          </div>
+          <p id="observation" role="status"></p>
         </article>
         <article>
           <div class="row tools">

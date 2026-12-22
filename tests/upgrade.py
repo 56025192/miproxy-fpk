@@ -79,6 +79,9 @@ dns:
             cmd(old, "main", "status")
             reap(var / ("app.pid" if legacy else "run/manager.pid"))
             previous = config.read_bytes()
+            snapshot = var / "before-2.9/config.yaml"
+            snapshot.parent.mkdir(exist_ok=True)
+            snapshot.write_bytes(b"previous snapshot")
             if case == "broken-cache":
                 (var / "proxy_providers/subscription.yaml").write_bytes(b"broken")
                 source.unlink()
@@ -103,7 +106,8 @@ dns:
             assert state["source"] == ("snapshot" if case == "empty-settings" else "local")
             assert "home-node" in get("api/proxies")["proxies"]
             assert "tester:" + password in config.read_text()
-            assert (var / "before-2.9/config.yaml").read_bytes() == previous
+            assert snapshot.read_bytes() == b"previous snapshot"
+            assert (var / "before-3.0.1/config.yaml").read_bytes() == previous
             with socket.socket() as sock:
                 assert sock.connect_ex(("127.0.0.1", 9090)) != 0
             print("PASS", version, case, "upgrade, auto-start, gateway, nodes, authentication and backup")
@@ -119,7 +123,8 @@ dns:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("current")
-    parser.add_argument("v27")
+    parser.add_argument("v27", nargs="?")
+    parser.add_argument("--from-29", type=Path)
     parser.add_argument("v28", nargs="?")
     parser.add_argument("v29", nargs="?")
     args = parser.parse_args()
@@ -128,6 +133,12 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="pkg-") as temp:
         old, new = Path(temp) / "old", Path(temp) / "new"
         unpack(args.current, new)
+        if args.from_29:
+            unpack(args.from_29, old)
+            test(old, new, "2.9.0", "normal")
+            raise SystemExit
+        if not args.v27:
+            parser.error("provide v27 or --from-29")
         unpack(args.v27, old)
         for case in ("normal", "broken-cache", "empty-settings"):
             test(old, new, "2.7.0", case)

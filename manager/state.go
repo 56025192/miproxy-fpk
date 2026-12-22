@@ -249,10 +249,13 @@ func (a app) uninstall() error {
 	for _, name := range append(geo, "cache.db", "cache.db-shm", "cache.db-wal", "info.log", "manager.log", "refresh_sub", "refresh_sub.log", "refresh_sub.lock", "refresh_sub.pid", "app.pid", "install_callback.log", "config_callback.log", "upgrade_init.log", "upgrade_callback.log", "run/resume", "run/update.lock", "run/core.sock", "run/manager.pid", "run/candidate.yaml", "target/mihomo") {
 		paths = append(paths, a.data+"/"+name)
 	}
-	dir := a.data + "/before-2.9"
-	if fi, e := os.Lstat(dir); e == nil && fi.IsDir() {
-		for _, p := range paths {
-			paths = append(paths, dir+"/"+filepath.Base(p))
+	original := paths
+	for _, backup := range []string{"before-2.9", "before-3.0.1"} {
+		dir := a.data + "/" + backup
+		if fi, e := os.Lstat(dir); e == nil && fi.IsDir() {
+			for _, p := range original {
+				paths = append(paths, dir+"/"+filepath.Base(p))
+			}
 		}
 	}
 	for _, name := range []string{"repair", "retry", "online", "problem", "tun-warning", "core.pid", "events.json", "events.lock"} {

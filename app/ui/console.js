@@ -120,6 +120,14 @@ for (const a of document.querySelectorAll('.outside a')) {
   $('extra').append(clone)
 }
 
+$('qq').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText('56025192')
+    toast('已复制陈先生的 QQ 号')
+  } catch {
+    prompt('请复制陈先生的 QQ 号', '56025192')
+  }
+}
 function toast(message) {
   clearTimeout(toastTimer)
   text('toast', message)
@@ -146,8 +154,51 @@ const sourceName = () =>
 let events = []
 const many = (selector, fn) => document.querySelectorAll(selector).forEach(fn)
 const setMany = (selector, value) => many(selector, (e) => (e.textContent = value))
+let observing = false
+$('observe').onclick = async () => {
+  if (!state?.tunActive || observing) return
+  observing = true
+  $('observe').disabled = true
+  try {
+    const first = await request('manage')
+    const a = first.tunStatus
+    if (!first.tunActive || !a.counters) throw Error('请先确认 TUN 网卡在线且计数可读。')
+    text('observation', '正在检测，请在 NAS 上发起一次网络请求。')
+    await new Promise((resolve) => setTimeout(resolve, 10000))
+    const end = await request('manage')
+    const b = end.tunStatus
+    if (
+      !end.tunActive ||
+      !b.counters ||
+      first.token !== end.token ||
+      a.index !== b.index ||
+      b.rx < a.rx ||
+      b.tx < a.tx
+    )
+      throw Error('网卡状态发生变化，请重新检测。')
+    const rx = b.rx - a.rx,
+      tx = b.tx - a.tx
+    text(
+      'observation',
+      rx || tx
+        ? '检测期间新增接收 ' +
+            bytes(rx) +
+            '，发送 ' +
+            bytes(tx) +
+            '。在「连接」选择「只看 TUN」核对实际线路。'
+        : '未观察到新增流量。请在 NAS 上发起请求后重试，空闲时流量可能为零。',
+    )
+  } catch (e) {
+    text('observation', e.message)
+  } finally {
+    observing = false
+    $('observe').disabled = !state?.tunActive || !state.tunStatus.counters
+  }
+}
 function diagnose(s) {
   const t = s.tunStatus
+  $('observe').disabled = observing || !s.tunActive || !t.counters
+  if (!s.tunActive && !observing) text('observation', '')
   const seen = t.counters && t.tx + t.rx > 0
   let label = '未开启',
     detail = s.tunIssue || '权限就绪，开启后接管 NAS 本机流量'
@@ -356,8 +407,8 @@ function traffic(d) {
   const down = speed('downloadTotal'),
     up = speed('uploadTotal')
   last = { now, downloadTotal: d.downloadTotal, uploadTotal: d.uploadTotal }
-  flows = d.connections || []
-  text('active', flows.length)
+  if (!paused) flows = d.connections || []
+  text('active', d.connections?.length || 0)
   for (const [key, value] of [
     ['down', down],
     ['up', up],
@@ -377,16 +428,61 @@ function traffic(d) {
   $('area').setAttribute('d', 'M' + x(samples[0].now) + ' 122 L' + points('down') + ' L620 122 Z')
   if (page === 'connections') renderFlows()
 }
+let paused = false,
+  onlyTun = false,
+  rules = []
+function toggle(id, active) {
+  $(id).setAttribute('aria-pressed', String(active))
+}
+$('pause').onclick = () => {
+  paused = !paused
+  toggle('pause', paused)
+  text('pause', paused ? '继续刷新' : '暂停刷新')
+  if (!paused) perform(() => sync())
+  renderFlows()
+}
+$('onlyTun').onclick = () => {
+  onlyTun = !onlyTun
+  toggle('onlyTun', onlyTun)
+  renderFlows()
+}
+function renderRules() {
+  const q = $('ruleSearch').value.trim().toLowerCase()
+  const list = $('rulesList')
+  list.replaceChildren()
+  let count = 0
+  for (const [i, r] of rules.entries()) {
+    const label = [r.type, r.payload].filter(Boolean).join(' · ')
+    if (![label, r.proxy].join(' ').toLowerCase().includes(q)) continue
+    if (++count > 100) continue
+    const row = el('div', '')
+    row.className = 'item'
+    row.append(el('span', i + 1 + '　' + label), el('b', r.proxy))
+    list.append(row)
+  }
+  text('ruleCount', '分流规则 · ' + count)
+  if (!count || count > 100)
+    list.append(el('p', count ? '按匹配顺序显示前 100 条，可搜索其他规则。' : '没有匹配的规则'))
+}
+$('ruleSearch').oninput = renderRules
+$('rulesLoad').onclick = () =>
+  perform(async () => {
+    rules = (await request('api/rules')).rules || []
+    $('ruleSearch').hidden = false
+    text('rulesLoad', '刷新规则')
+    renderRules()
+  })
 function renderFlows() {
   const query = $('search').value.toLowerCase()
-  text('flowCount', '活跃连接 · ' + flows.length)
+  let count = 0
   const list = $('flow')
   list.replaceChildren()
   for (const c of flows) {
     const m = c.metadata
+    if (onlyTun && m.type?.toLowerCase() !== 'tun') continue
     const title = (m.host || m.destinationIP) + ':' + m.destinationPort
     const desc =
-      (m.type || '') +
+      [m.type, m.network, m.sourceIP, c.rule, c.rulePayload].filter(Boolean).join(' · ') +
       '  ' +
       (c.chains || []).join(' · ') +
       '　↓ ' +
@@ -394,20 +490,42 @@ function renderFlows() {
       '　↑ ' +
       bytes(c.upload)
     if (!(title + desc).toLowerCase().includes(query)) continue
-    const row = el('div', '')
+    if (++count > 100) continue
+    const row = el('div', ''),
+      content = el('div', '')
     row.className = 'item'
-    row.append(el('b', title), el('span', desc))
+    content.append(el('b', title), el('span', desc))
+    row.append(content)
+    if (c.id) {
+      const close = el('button', '断开')
+      close.className = 'link'
+      close.setAttribute('aria-label', '断开 ' + title)
+      close.onclick = () =>
+        perform(async () => {
+          if (!confirm('断开与 ' + title + ' 的这条连接？')) return
+          await request('api/connections/' + encodeURIComponent(c.id), {
+            method: 'DELETE',
+            headers: { 'X-MiProxy': state.token },
+          })
+          flows = flows.filter((item) => item.id !== c.id)
+          renderFlows()
+          toast('已请求断开连接')
+        })
+      row.append(close)
+    }
     list.append(row)
-    if (list.childElementCount === 100) break
   }
+  text('flowCount', (paused ? '已暂停' : '活跃连接') + ' · ' + count)
   if (!list.children.length) list.append(el('p', query ? '没有匹配的连接' : '暂无活跃连接'))
-  if (list.children.length === 100) list.append(el('p', '显示前 100 条，可搜索更多连接。'))
+  if (count > 100) list.append(el('p', '显示前 100 条，可搜索更多连接。'))
 }
 async function loadNodes() {
   proxies = state.online ? (await request('api/proxies')).proxies : {}
   current()
   renderNodes()
 }
+$('sort').onchange = renderNodes
+const measured = new Map()
 function renderNodes() {
   const query = $('nodeSearch').value.trim().toLowerCase()
   const list = $('groups')
@@ -423,16 +541,47 @@ function renderNodes() {
     const card = el('article', ''),
       grid = el('div', '')
     card.className = 'card'
-    card.append(
+    const header = el('div', ''),
+      info = el('div', ''),
+      test = el('button', '整组测速')
+    header.className = 'row'
+    info.append(
       el('h3', g.name),
       el('p', (g.type === 'Selector' ? '手动选择' : '自动策略') + ' · ' + g.all.length + ' 个选项'),
     )
+    icon(test, 'activity')
+    test.onclick = () =>
+      perform(async () => {
+        if (
+          !confirm('通过「' + g.name + '」的所有节点访问 www.gstatic.com 检测延迟，会消耗少量流量。继续吗？')
+        )
+          return
+        test.disabled = true
+        test.textContent = '测速中…'
+        try {
+          const query = new URLSearchParams({ url: 'https://www.gstatic.com/generate_204', timeout: '5000' })
+          const result = await request('api/group/' + encodeURIComponent(g.name) + '/delay?' + query)
+          measured.set(g.name, result)
+          renderNodes()
+          toast('测速完成，可选择「延迟优先」排序')
+        } finally {
+          test.disabled = false
+          test.textContent = '整组测速'
+        }
+      })
+    header.append(info, test)
+    card.append(header)
+    const results = measured.get(g.name)
+    const delay = (name) => (results ? results[name] : proxies[name]?.history?.at(-1)?.delay)
+    if ($('sort').value === 'delay') names.sort((a, b) => (delay(a) || Infinity) - (delay(b) || Infinity))
     grid.className = 'nodeGrid'
     for (const name of names) {
       const b = el('button', name)
       b.disabled = g.type !== 'Selector'
       b.classList.toggle('active', g.now === name)
-      b.append(el('small', g.now === name ? '✓ 已选择' : proxies[name]?.type || '节点'))
+      const ms = delay(name)
+      const latency = ms > 0 ? ms + ' ms' : results || ms === 0 ? '无响应' : '未测速'
+      b.append(el('small', (g.now === name ? '✓ 已选择' : proxies[name]?.type || '节点') + ' · ' + latency))
       b.onclick = () =>
         perform(async () => {
           await request('api/proxies/' + encodeURIComponent(g.name), {
@@ -454,7 +603,21 @@ function renderNodes() {
 async function sync(full = false) {
   const latest = await request('manage')
   if (!full && pending) return
-  if (latest.token !== state?.token) loaded = false
+  if (latest.token !== state?.token || !latest.online || state?.updated !== latest.updated || full) {
+    loaded = false
+    measured.clear()
+    rules = []
+    $('rulesList').replaceChildren()
+    $('ruleSearch').hidden = true
+    text('rulesLoad', '查看规则')
+    text('ruleCount', '分流规则')
+    if (!latest.online || latest.token !== state?.token) {
+      paused = false
+      toggle('pause', false)
+      text('pause', '暂停刷新')
+    }
+  }
+  $('rulesLoad').disabled = !latest.online
   state = latest
   showState()
   if (full || page === 'overview' || page === 'logs') {
@@ -484,7 +647,7 @@ async function sync(full = false) {
     await loadNodes()
     loaded = true
   }
-  if (['overview', 'connections'].includes(page)) traffic(await request('api/connections'))
+  if (page === 'overview' || (page === 'connections' && !paused)) traffic(await request('api/connections'))
 }
 async function perform(work) {
   if (pending) return
@@ -564,7 +727,11 @@ many('[data-tun]', (b) => {
 $('kind').onchange = sourceType
 $('search').oninput = renderFlows
 $('refresh').onclick = () => perform(() => save({ action: 'refresh' }))
-$('reload').onclick = () => perform(loadNodes)
+$('reload').onclick = () =>
+  perform(async () => {
+    measured.clear()
+    await loadNodes()
+  })
 $('retry').onclick = () =>
   state?.repair
     ? (location.hash = 'settings')

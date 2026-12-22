@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -25,6 +26,7 @@ type tunStatus struct {
 	ConfigKnown bool   `json:"configKnown"`
 	Enabled     bool   `json:"enabled"`
 	Link        bool   `json:"link"`
+	Index       int    `json:"index"`
 	Counters    bool   `json:"counters"`
 	Rx          uint64 `json:"rx"`
 	Tx          uint64 `json:"tx"`
@@ -106,6 +108,7 @@ func (a app) inspectTun(online bool) tunStatus {
 		return t
 	}
 	t.Link = true
+	t.Index = iface.Index
 	counter := func(name string) (uint64, error) {
 		raw, err := os.ReadFile(tunDir + "statistics/" + name + "_bytes")
 		if err != nil {
@@ -121,12 +124,19 @@ func (a app) inspectTun(online bool) tunStatus {
 }
 
 func (a app) verifyTun(enable bool) error {
-	until := time.Now().Add(4 * time.Second)
+	return a.waitTun(enable, 4*time.Second)
+}
+
+func (a app) waitTun(enable bool, timeout time.Duration) error {
+	until := time.Now().Add(timeout)
 	var t tunStatus
 	for time.Now().Before(until) {
 		t = a.inspectTun(true)
 		if t.ConfigKnown && t.Enabled == enable && t.Link == enable {
 			return nil
+		}
+		if enable && t.ConfigKnown && t.CoreUID >= 0 && (!t.Device || !t.Admin) {
+			return errors.New(t.issue())
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
@@ -193,16 +203,20 @@ func (a app) bootCore(c *coreProcess) error {
 	}
 	// Launch before checking capabilities: execve grants the file capability
 	// to mihomo, while the manager deliberately has none.
+	problem := "内核启动失败，请检查订阅和代理端口"
 	if err = a.launch(c); err == nil {
-		if err = a.verifyTun(true); err == nil {
+		// On cold starts the API and proxy port can be available several
+		// seconds before Linux finishes creating the interface and routes.
+		if err = a.waitTun(true, 15*time.Second); err == nil {
 			os.Remove(a.runFile("tun-warning"))
 			return nil
 		}
+		problem = err.Error() // only the predefined diagnostic messages from waitTun
 	} else if c.cmd == nil {
 		// Do not turn TUN off for unrelated preflight failures such as a busy port.
 		return err
 	}
-	problem := "未确认内核与虚拟网卡就绪"
+	log.Print("TUN 启动检查失败 ", err)
 	c.stop()
 	raw, err := os.ReadFile(a.cache())
 	if err != nil && s.Type != "none" {

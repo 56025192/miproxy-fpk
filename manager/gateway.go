@@ -1,0 +1,149 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"os/user"
+	"path"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const prefix = "/app/miproxy"
+
+func (a app) coreSocket() string { return a.data + "/run/core.sock" }
+func (a app) transport() *http.Transport {
+	return &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "unix", a.coreSocket())
+	}, DisableKeepAlives: true, ResponseHeaderTimeout: 60 * time.Second}
+}
+
+func (a app) core(method, route string, body io.Reader) error {
+	client := http.Client{Transport: a.transport(), Timeout: 45 * time.Second}
+	req, err := http.NewRequest(method, "http://localhost"+route, body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return errors.New("mihomo 拒绝请求")
+	}
+	return nil
+}
+
+func (a app) handler() http.Handler {
+	proxy := &httputil.ReverseProxy{
+		Transport: a.transport(),
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(&url.URL{Scheme: "http", Host: "localhost"})
+			for k := range pr.Out.Header {
+				if strings.HasPrefix(strings.ToLower(k), "x-trim-") {
+					pr.Out.Header.Del(k)
+				}
+			}
+			for _, k := range []string{"Cookie", "Authorization", "Referer", "Origin"} {
+				pr.Out.Header.Del(k)
+			}
+		},
+		ModifyResponse: func(resp *http.Response) error {
+			resp.Header.Del("Set-Cookie")
+			resp.Header.Del("Access-Control-Allow-Origin")
+			return nil
+		},
+	}
+	api := http.StripPrefix(prefix+"/api", proxy)
+	files := http.StripPrefix(prefix, http.FileServerFS(os.DirFS(a.dest+"/ui")))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		if r.Header.Get("X-Trim-Isadmin") != "true" || r.Header.Get("X-Trim-Userid") == "" || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+			http.Error(w, "请使用飞牛管理员账号访问", 403)
+			return
+		}
+		if origin := r.Header.Get("Origin"); origin != "" {
+			u, err := url.Parse(origin)
+			if err != nil || !strings.EqualFold(u.Host, r.Host) {
+				http.Error(w, "origin denied", 403)
+				return
+			}
+		}
+		p := r.URL.Path
+		if p == prefix {
+			http.Redirect(w, r, prefix+"/", http.StatusTemporaryRedirect)
+			return
+		}
+		if !strings.HasPrefix(p, prefix+"/") || path.Clean(p) != strings.TrimSuffix(p, "/") {
+			http.NotFound(w, r)
+			return
+		}
+		if strings.HasPrefix(p, prefix+"/api/") || p == prefix+"/api" {
+			route := strings.TrimPrefix(p, prefix+"/api")
+			// Lifecycle operations and config file selection belong to fnOS.
+			if strings.HasPrefix(route, "/upgrade") || strings.HasPrefix(route, "/restart") ||
+				(strings.HasPrefix(route, "/configs") && r.Method == http.MethodPut) {
+				http.Error(w, "请通过飞牛应用中心操作", 403)
+				return
+			}
+			if route == "" {
+				r.URL.Path += "/"
+			}
+			api.ServeHTTP(w, r)
+			return
+		}
+		if r.Method != "GET" && r.Method != "HEAD" {
+			http.Error(w, "method not allowed", 405)
+			return
+		}
+		if p == prefix+"/metacubexd/config.js" {
+			w.Header().Set("Content-Type", "application/javascript")
+			io.WriteString(w, "window.__METACUBEXD_CONFIG__={defaultBackendURL:location.origin+'/app/miproxy/api',githubToken:''}")
+			return
+		}
+		files.ServeHTTP(w, r)
+	})
+}
+
+func (a app) listen() (net.Listener, error) {
+	name := a.dest + "/app.sock"
+	if fi, err := os.Lstat(name); err == nil {
+		if fi.Mode()&os.ModeSocket == 0 {
+			return nil, errors.New("app.sock 已被非套接字文件占用")
+		}
+		if err = os.Remove(name); err != nil {
+			return nil, err
+		}
+	}
+	ln, err := net.Listen("unix", name)
+	if err != nil {
+		return nil, err
+	}
+	// Only the local gateway should be able to supply trusted X-Trim headers.
+	if os.Geteuid() == 0 {
+		if g, e := user.LookupGroup("www-data"); e == nil {
+			gid, e := strconv.Atoi(g.Gid)
+			if e == nil {
+				err = os.Chown(name, -1, gid)
+			}
+		}
+	}
+	if err == nil {
+		err = os.Chmod(name, 0660)
+	}
+	if err != nil {
+		ln.Close()
+		return nil, err
+	}
+	return ln, nil
+}

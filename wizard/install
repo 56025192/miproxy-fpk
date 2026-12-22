@@ -1,63 +1,59 @@
 [
   {
-    "stepTitle": "欢迎安装 MiProxy",
+    "stepTitle": "MiProxy 管理入口",
     "items": [
       {
         "type": "tips",
-        "helpText": "📦 MiProxy 是基于 mihomo 代理核心的飞牛 NAS 应用<br><br>✨ 功能特性：<br>• 多协议支持：VMess、VLess、Trojan、Shadowsocks、Hysteria2<br>• 双控制面板：Zashboard（现代）/ MetaCubeXD（经典）<br>• 订阅管理：支持远程 URL 和本地文件<br>• 自动刷新：mihomo proxy-providers 内置自动刷新<br>• 离线 GEO：内置 GEO 数据库，开箱即用<br>• TUN 模式：支持全局代理（需 Root 权限）<br><br>💡 安装后可随时通过控制面板修改配置"
+        "helpText": "请用飞牛管理员账号从桌面打开 MiProxy。Zashboard 和 MetaCubeXD 通过统一网关访问，无需开放 9090 端口。如果之前选择了保留数据，重装会优先恢复原设置。"
       }
     ]
   },
   {
-    "stepTitle": "代理设置",
+    "stepTitle": "局域网代理",
     "items": [
       {
         "type": "tips",
-        "helpText": "设置代理连接的用户验证信息（可选）。留空则不启用验证。"
+        "helpText": "代理端口为 7890，允许局域网访问。建议设置代理用户名和密码。两项都留空将不启用代理认证。"
       },
       {
         "type": "text",
         "field": "wizard_proxy_user",
         "label": "代理用户名",
-        "initValue": "",
-        "placeholder": "留空则不启用",
-        "rules": []
+        "placeholder": "不能包含冒号",
+        "initValue": ""
       },
       {
-        "type": "text",
+        "type": "password",
         "field": "wizard_proxy_pass",
         "label": "代理密码",
-        "initValue": "",
-        "placeholder": "留空则不启用",
-        "rules": []
-      },
-      {
-        "type": "text",
-        "field": "wizard_secret",
-        "label": "面板密钥",
-        "initValue": "",
-        "placeholder": "留空则不启用（建议设置）",
-        "rules": []
+        "placeholder": "输入代理密码",
+        "initValue": ""
       }
     ]
   },
   {
-    "stepTitle": "TUN 设置",
+    "stepTitle": "TUN 模式",
     "items": [
       {
         "type": "tips",
-        "helpText": "<b>TUN 功能说明：</b><br>TUN 模式可将系统所有流量通过代理转发（全局代理），无需在每个应用单独配置代理。<br><br><b>工作原理：</b><br>• 创建虚拟网络接口 (tun0)<br>• 接管系统 DNS 和路由<br>• 所有流量自动走代理<br><br><b>⚠️ 注意事项：</b><br>• 需要 Root 权限运行（MiProxy 已启用）<br>• 可能在部分网络环境下不稳定<br>• 普通代理模式（关闭 TUN）已能满足大多数场景"
+        "helpText": "开启 TUN 会改变 NAS 的路由和 DNS 处理方式，需要 root 权限。远程管理时请谨慎开启。"
       },
       {
         "type": "radio",
         "field": "wizard_tun_enable",
         "label": "启用 TUN",
+        "initValue": "false",
         "defaultValue": "false",
         "options": [
-          {"value": "false", "label": "关闭（推荐）— 使用浏览器代理插件"},
-          {"value": "true", "label": "启用 — 全局代理模式"}
-        ],
-        "rules": [{"required": true, "message": "请选择 TUN 状态"}]
+          {
+            "value": "false",
+            "label": "关闭"
+          },
+          {
+            "value": "true",
+            "label": "开启"
+          }
+        ]
       }
     ]
   },
@@ -66,51 +62,71 @@
     "items": [
       {
         "type": "tips",
-        "helpText": "配置代理节点订阅，支持远程订阅 URL 和本地订阅文件两种方式。<br><br>📡 远程订阅：输入订阅链接地址，mihomo 自动获取并解码<br>📁 本地订阅：指定本地 YAML 配置文件路径<br>⏱️ 自动刷新：由 mihomo proxy-providers 内置 interval 功能实现<br><br>💡 可跳过安装，后续在控制面板中配置。"
+        "helpText": "仅支持 Clash YAML，远程订阅请优先使用 HTTPS。可以稍后在应用设置中添加。"
       },
       {
         "type": "radio",
         "field": "wizard_sub_type",
         "label": "订阅类型",
+        "initValue": "none",
         "defaultValue": "none",
         "options": [
-          {"value": "none", "label": "暂不配置（推荐）"},
-          {"value": "remote", "label": "远程订阅 URL"},
-          {"value": "local", "label": "本地订阅文件"}
-        ],
-        "rules": [{"required": true, "message": "请选择订阅类型"}]
+          {
+            "value": "none",
+            "label": "无订阅"
+          },
+          {
+            "value": "remote",
+            "label": "远程订阅"
+          },
+          {
+            "value": "local",
+            "label": "本地文件"
+          }
+        ]
       },
       {
-        "type": "text",
+        "type": "password",
         "field": "wizard_sub_url",
-        "label": "订阅 URL",
-        "initValue": "",
-        "placeholder": "https://example.com/api/v1/client/subscribe?token=xxx",
-        "rules": [],
-        "visibleIf": {"field": "wizard_sub_type", "value": "remote"}
+        "label": "远程订阅地址",
+        "placeholder": "https://example.com/sub",
+        "initValue": ""
       },
       {
         "type": "text",
         "field": "wizard_sub_path",
-        "label": "本地订阅文件",
-        "initValue": "/vol1/@appshare/miproxy/sub.yaml",
-        "placeholder": "/vol1/@appshare/miproxy/sub.yaml",
-        "rules": [],
-        "visibleIf": {"field": "wizard_sub_type", "value": "local"}
+        "label": "本地订阅路径",
+        "placeholder": "/vol1/共享目录/sub.yaml",
+        "initValue": ""
       },
       {
         "type": "radio",
         "field": "wizard_refresh_interval",
-        "label": "自动刷新",
+        "label": "远程订阅自动刷新",
+        "initValue": "0",
         "defaultValue": "0",
         "options": [
-          {"value": "0", "label": "关闭自动刷新"},
-          {"value": "1", "label": "每 1 小时"},
-          {"value": "6", "label": "每 6 小时"},
-          {"value": "12", "label": "每 12 小时"},
-          {"value": "24", "label": "每 24 小时"}
-        ],
-        "rules": [{"required": true, "message": "请选择刷新间隔"}]
+          {
+            "value": "0",
+            "label": "关闭"
+          },
+          {
+            "value": "1",
+            "label": "每 1 小时"
+          },
+          {
+            "value": "6",
+            "label": "每 6 小时"
+          },
+          {
+            "value": "12",
+            "label": "每 12 小时"
+          },
+          {
+            "value": "24",
+            "label": "每 24 小时"
+          }
+        ]
       }
     ]
   }

@@ -1,70 +1,79 @@
 [
   {
-    "stepTitle": "代理设置",
+    "stepTitle": "MiProxy 管理入口",
     "items": [
       {
         "type": "tips",
-        "helpText": "设置 HTTP/SOCKS5/Mixed 代理连接的用户名和密码。留空则不启用验证。"
+        "helpText": "请用飞牛管理员账号从桌面打开 MiProxy。Zashboard 和 MetaCubeXD 通过统一网关访问，无需开放 9090 端口。保存后校验配置，运行中会自动重载。"
+      }
+    ]
+  },
+  {
+    "stepTitle": "局域网代理",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "代理端口为 7890，允许局域网访问。建议设置代理用户名和密码。留空保留原值。"
       },
       {
         "type": "text",
         "field": "wizard_proxy_user",
         "label": "代理用户名",
-        "initValue": "",
-        "placeholder": "留空则不启用代理验证",
-        "rules": [
-          {"min": 0, "message": ""}
-        ]
+        "placeholder": "不能包含冒号",
+        "initValue": ""
       },
       {
-        "type": "text",
+        "type": "password",
         "field": "wizard_proxy_pass",
         "label": "代理密码",
-        "initValue": "",
-        "placeholder": "留空则不启用代理验证",
-        "rules": [
-          {"min": 0, "message": ""}
-        ]
-      }
-    ]
-  },
-  {
-    "stepTitle": "控制面板密钥",
-    "items": [
-      {
-        "type": "tips",
-        "helpText": "设置控制面板（Dashboard）的访问密钥。用于 API 调用时的身份验证。留空则不启用密钥验证。"
+        "placeholder": "输入代理密码",
+        "initValue": ""
       },
       {
-        "type": "text",
-        "field": "wizard_secret",
-        "label": "面板密钥",
-        "initValue": "",
-        "placeholder": "留空则不启用密钥验证",
-        "rules": [
-          {"min": 0, "message": ""}
+        "type": "radio",
+        "field": "wizard_clear_auth",
+        "label": "代理认证",
+        "initValue": "no",
+        "defaultValue": "no",
+        "options": [
+          {
+            "value": "no",
+            "label": "保留或更新认证"
+          },
+          {
+            "value": "yes",
+            "label": "清除用户名和密码"
+          }
         ]
       }
     ]
   },
   {
-    "stepTitle": "TUN 设置",
+    "stepTitle": "TUN 模式",
     "items": [
       {
         "type": "tips",
-        "helpText": "<b>TUN 功能说明：</b><br>TUN 模式可将系统所有流量通过代理转发（全局代理）。<br><br><b>⚠️ 注意事项：</b><br>• 需要 Root 权限（MiProxy 已启用）<br>• 可能在部分网络环境下不稳定<br>• 建议普通用户关闭 TUN"
+        "helpText": "开启 TUN 会改变 NAS 的路由和 DNS 处理方式，需要 root 权限。远程管理时请谨慎开启。"
       },
       {
         "type": "radio",
         "field": "wizard_tun_enable",
         "label": "启用 TUN",
-        "defaultValue": "false",
+        "initValue": "keep",
+        "defaultValue": "keep",
         "options": [
-          {"value": "false", "label": "关闭（推荐）"},
-          {"value": "true", "label": "启用"}
-        ],
-        "rules": [
-          {"required": true, "message": "请选择 TUN 状态"}
+          {
+            "value": "keep",
+            "label": "保持当前设置"
+          },
+          {
+            "value": "false",
+            "label": "关闭"
+          },
+          {
+            "value": "true",
+            "label": "开启"
+          }
         ]
       }
     ]
@@ -74,74 +83,79 @@
     "items": [
       {
         "type": "tips",
-        "helpText": "配置代理节点订阅，支持远程订阅 URL 和本地订阅文件两种方式。<br><br>📡 远程订阅：mihomo 自动从 URL 获取并解码<br>📁 本地订阅：指定本地 YAML 配置文件路径<br>⏱️ 自动刷新：由 mihomo proxy-providers 内置 interval 功能实现<br><br>💡 修改订阅后保存会自动重启 miproxy。"
+        "helpText": "仅支持 Clash YAML，远程订阅请优先使用 HTTPS。地址或路径留空保留原值。选择“无订阅”会停用当前订阅。"
       },
       {
         "type": "radio",
         "field": "wizard_sub_type",
         "label": "订阅类型",
-        "defaultValue": "none",
+        "initValue": "keep",
+        "defaultValue": "keep",
         "options": [
-          {"value": "none", "label": "暂不配置"},
-          {"value": "remote", "label": "远程订阅 URL"},
-          {"value": "local", "label": "本地订阅文件"}
-        ],
-        "rules": [
-          {"required": true, "message": "请选择订阅类型"}
+          {
+            "value": "keep",
+            "label": "保持当前设置"
+          },
+          {
+            "value": "none",
+            "label": "无订阅"
+          },
+          {
+            "value": "remote",
+            "label": "远程订阅"
+          },
+          {
+            "value": "local",
+            "label": "本地文件"
+          }
         ]
       },
       {
-        "type": "text",
+        "type": "password",
         "field": "wizard_sub_url",
-        "label": "远程订阅 URL",
-        "initValue": "",
-        "placeholder": "https://example.com/api/v1/client/subscribe?token=xxx",
-        "rules": [
-          {"pattern": "^https?://.*|^$", "message": "请输入正确的 URL 格式"}
-        ],
-        "visibleIf": {
-          "field": "wizard_sub_type",
-          "value": "remote"
-        }
+        "label": "远程订阅地址",
+        "placeholder": "https://example.com/sub",
+        "initValue": ""
       },
       {
         "type": "text",
         "field": "wizard_sub_path",
-        "label": "本地订阅文件路径",
-        "initValue": "/vol1/@appshare/miproxy/sub.yaml",
-        "placeholder": "/vol1/@appshare/miproxy/sub.yaml",
-        "rules": [
-          {"min": 0, "message": "请输入文件路径"}
-        ],
-        "visibleIf": {
-          "field": "wizard_sub_type",
-          "value": "local"
-        }
+        "label": "本地订阅路径",
+        "placeholder": "/vol1/共享目录/sub.yaml",
+        "initValue": ""
       },
       {
         "type": "radio",
         "field": "wizard_refresh_interval",
-        "label": "自动刷新订阅",
-        "defaultValue": "6",
+        "label": "远程订阅自动刷新",
+        "initValue": "keep",
+        "defaultValue": "keep",
         "options": [
-          {"value": "0", "label": "禁用 — 仅手动刷新"},
-          {"value": "1", "label": "每 1 小时"},
-          {"value": "6", "label": "每 6 小时"},
-          {"value": "12", "label": "每 12 小时"},
-          {"value": "24", "label": "每 24 小时"}
-        ],
-        "rules": [
-          {"required": true, "message": "请选择刷新间隔"}
+          {
+            "value": "keep",
+            "label": "保持当前设置"
+          },
+          {
+            "value": "0",
+            "label": "关闭"
+          },
+          {
+            "value": "1",
+            "label": "每 1 小时"
+          },
+          {
+            "value": "6",
+            "label": "每 6 小时"
+          },
+          {
+            "value": "12",
+            "label": "每 12 小时"
+          },
+          {
+            "value": "24",
+            "label": "每 24 小时"
+          }
         ]
-      }
-    ]
-  },
-  {
-    "stepTitle": "关于",
-    "items": [
-      {
-        "type": "tips",
-        "helpText": "📂 配置文件目录: /vol1/@appdata/miproxy/<br><br>📄 主配置: config.yaml<br>📄 订阅: subscription.yaml<br>📄 日志: info.log<br><br>🎯 默认打开 Zashboard 控制面板<br><br>版本: v2.6.38 | MiProxy"
       }
     ]
   }

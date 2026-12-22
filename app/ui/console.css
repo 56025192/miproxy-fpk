@@ -1009,3 +1009,82 @@ details p,
     gap: 6px;
   }
 }
+.author {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-right: auto;
+  margin-left: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.author b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.author .link {
+  align-self: center;
+  font-weight: 550;
+}
+#nodes .tools {
+  justify-content: flex-start;
+}
+#nodes .tools input {
+  margin-right: auto;
+}
+#nodes .tools select {
+  width: auto;
+}
+#flow .item {
+  flex-wrap: nowrap;
+  gap: 14px;
+}
+#flow .item b {
+  display: block;
+  text-align: left;
+  margin-bottom: 4px;
+}
+#flow .link {
+  align-self: center;
+  flex-shrink: 0;
+  padding: 6px;
+}
+.tools [aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--soft);
+  border-color: var(--blue);
+}
+#connections article + article {
+  margin-top: var(--gap);
+}
+#observation:not(:empty) {
+  margin-top: 14px;
+  color: var(--blue);
+}
+@media (max-width: 1000px) {
+  header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .author {
+    order: 3;
+    flex-basis: 100%;
+    margin: 0;
+    gap: 6px 12px;
+  }
+}
+@media (max-width: 560px) {
+  .author,
+  .author .link {
+    font-size: 12px;
+  }
+  #connections .tools input,
+  #nodes .tools input {
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+  #nodes .tools select {
+    flex: 1;
+  }
+}

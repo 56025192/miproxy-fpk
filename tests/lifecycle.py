@@ -117,6 +117,9 @@ def run(stage):
         assert b"MetaCubeXD" in request("metacubexd/")
         assert b"/app/miproxy/api" in request("metacubexd/config.js")
         assert json.loads(request("api/version"))["meta"]
+        assert json.loads(request("api/rules"))["rules"]
+        delays = json.loads(request(f"api/group/PROXY/delay?url=http%3A%2F%2F127.0.0.1%3A{server.server_port}%2F&timeout=2000"))
+        assert "DIRECT" in delays
         request("api/traffic", code=101, Connection="Upgrade", Upgrade="websocket",
                 **{"Origin":"https://nas.example:5667","Host":"localhost","Sec-Fetch-Site":"same-origin","Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ=="})
         print("PASS install, start/status, gateway, admin checks, WebSocket")

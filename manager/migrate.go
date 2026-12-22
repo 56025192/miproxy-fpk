@@ -69,7 +69,7 @@ func (a app) stopLegacy() error {
 
 // Preserve the pre-upgrade files independently from the normal rotation of .bak files.
 func (a app) saveUpgrade() error {
-	dir := a.data + "/before-2.9"
+	dir := a.data + "/before-3.0.1"
 	if err := os.Mkdir(dir, 0700); err != nil {
 		if !os.IsExist(err) {
 			return err

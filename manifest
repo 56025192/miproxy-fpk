@@ -5,21 +5,21 @@
 # - os_max_version: 空值表示暂无明确兼容上限；填写具体版本表示最高兼容版本
 
 appname               = miproxy
-version               = 3.0.0
+version               = 3.0.1
 display_name          = MiProxy
 desc                  = 基于 mihomo 的飞牛 NAS 代理应用，支持飞牛统一网关、内置管理面板、Clash 订阅和网络诊断。
 platform              = all
 source                = thirdparty
 os_min_version        = 1.1.0
 os_max_version        =
-maintainer            = MetaCubeX
-maintainer_url        = https://github.com/MetaCubeX/mihomo
-distributor           = 小陈先生
-distributor_url       = https://github.com/56025192
+maintainer            = 陈先生
+maintainer_url        = https://gx3.cn
+distributor           = 陈先生
+distributor_url       = https://gx3.cn
 install_type          =
 ctl_stop              = true
 startup               = true
 checkport             = false
 desktop_uidir         = ui
 desktop_applaunchname = miproxy.dashboard
-changelog             = v3.0.0 管理服务使用非 root 包用户。新增 TUN 诊断、事件日志、节点搜索和深色主题。
+changelog             = v3.0.1 修复旧版升级备份和 TUN 设备权限，新增节点测速、连接管理和流量检测。
